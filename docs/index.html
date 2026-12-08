@@ -1,18 +1,18 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zentex – Download</title>
-<meta name="claude:search" content="Download-Seite für Zentex, einen Desktop-Waschbären mit violettem Headset für Windows. Der animierte Waschbär lässt sich anstupsen, umziehen und in Laune bringen; beim Runterscrollen zeigt er nacheinander, was er kann: zuhören, sprechen, den PC steuern, den Bildschirm sehen, tanzen. Unten lädt ein Button den neuesten Installer mit Auto-Update. Dunkle, verspielte App-Landingpage.">
+<meta name="claude:search" content="Download page for Zentex, a desktop raccoon with a purple headset for Windows. You can poke the animated raccoon, pick him up and drag him around, dress him up and change his mood; scrolling down, he acts out what he can do: listen, talk, control the PC, see the screen, dance. At the bottom a button downloads the newest installer with auto-update. Dark, playful app landing page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: frech, verspielt, Gamer-Nacht
-   IDEA: eine Streaming-Bühne, auf der Zentex beim Scrollen jede Fähigkeit vorspielt
-   PICTURE: der echte Zentex aus der App, groß, im Spotlight, live animiert
-   COLOUR and TYPE: Nachtviolett, Headset-Violett, Kronen-Gelb als Akzent; Fredoka + Inter
-   LAYOUT: Text links scrollt, Bühne rechts bleibt stehen; auf dem Handy Bühne oben klebend */
+/* VOICE: cheeky, playful, gamer night
+   IDEA: a streaming stage where Zentex acts out each skill as you scroll
+   PICTURE: the real Zentex from the app, large, in a spotlight, live animated
+   COLOUR and TYPE: night purple, headset violet, crown yellow as accent; Fredoka + Inter
+   LAYOUT: text scrolls on the left, stage stays on the right; on phones the stage sticks to the top */
 :root{color-scheme:dark;--bg:#100c1a;--band:#171126;--card:#1e1731;--line:#2f2648;--ink:#efeaff;--muted:#aaa1c6;--accent:#7c3aed;--accent-2:#b197fc;--sharp:#facc15}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth}
@@ -28,7 +28,10 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--sharp);outline-offs
 .stage{position:sticky;top:24px;height:min(620px,calc(100vh - 48px));border-radius:28px;background:var(--band);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column}
 .spot{position:absolute;inset:auto 10% 8% 10%;height:40%;background:radial-gradient(closest-side,#7c3aed55,transparent);pointer-events:none}
 .screen{flex:1;position:relative;display:flex;align-items:flex-end;justify-content:center;padding-bottom:18px}
-#buddy{width:min(64%,250px);height:auto;aspect-ratio:200/230;overflow:visible;cursor:pointer;position:relative}
+#buddy{width:min(64%,250px);height:auto;aspect-ratio:200/230;overflow:visible;cursor:grab;position:relative;touch-action:none;z-index:2}
+#buddy.back{transition:transform .45s cubic-bezier(.3,1.6,.5,1)}
+.lifted .stage{overflow:visible}.lifted{z-index:20}[data-dragging] #buddy{cursor:grabbing}
+#buddy:focus{outline:none}#buddy:focus-visible{outline:3px solid var(--sharp);border-radius:16px}
 #bubble{position:absolute;left:10%;right:10%;top:16px;padding:10px 14px;border-radius:16px;background:#251d3d;border:2px solid var(--accent);text-align:center;font-size:16px;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s;z-index:1}
 #bubble.show{opacity:1;transform:none}
 .controls{padding:14px 16px 16px;border-top:1px solid var(--line);display:grid;gap:10px}
@@ -45,13 +48,13 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--sharp);outline-offs
 .btn:hover{transform:translateY(2px);box-shadow:0 4px 0 #4c1d95}
 .meta{color:var(--muted);font-size:14px;margin-top:16px}
 .hint{color:var(--muted);font-size:14px;margin-top:40px}
-.feat{min-height:80vh;display:flex;flex-direction:column;justify-content:center;padding:48px 0;opacity:.35;transition:opacity .4s}
+.feat{min-height:80vh;display:flex;flex-direction:column;justify-content:center;padding:48px 0;opacity:.7;transition:opacity 1s}
 .feat.on{opacity:1}
 .feat .n{font:700 15px Fredoka,sans-serif;color:var(--sharp)}
 .feat h2{font-size:clamp(32px,4.5vw,48px);margin:8px 0 14px}
 .feat p{font-size:17px;max-width:34em;margin:0 0 12px;color:var(--muted)}
 .feat p strong{color:var(--ink)}
-.say{display:inline-block;margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 16px;font-style:italic}
+.say{display:inline-block;align-self:flex-start;margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 16px;font-style:italic}
 .try{margin-top:16px}
 .brains{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px;max-width:560px}
 .brains div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -240,97 +243,97 @@ footer{color:var(--muted);font-size:14px;padding:24px max(5vw,16px) 48px;max-wid
 <body>
 <header class="top">
   <a class="brand" href="#start">🦝 Zentex</a>
-  <a class="small-btn" href="https://github.com/maggigiulio883-wq/Zentex/releases/latest/download/Zentex-Setup.exe">Herunterladen</a>
+  <a class="small-btn" href="https://github.com/maggigiulio883-wq/Zentex/releases/latest/download/Zentex-Setup.exe">Download</a>
 </header>
 
 <div class="wrap">
   <main>
-    <section class="hero" id="start" data-show="idle" data-say="Hi! Stups mich an.">
-      <h1>Dein Waschbär für den <span>Desktop</span>.</h1>
-      <p class="lead">Zentex lebt unten auf deinem Bildschirm, hört zu, redet zurück, steuert deinen PC und hilft dir beim Zocken und Streamen. Für Windows 10 und 11.</p>
-      <div><a class="btn" href="https://github.com/maggigiulio883-wq/Zentex/releases/latest/download/Zentex-Setup.exe">Für Windows herunterladen</a></div>
-      <p class="meta"><span id="version">Neueste Version</span> · aktualisiert sich selbst · <a href="#download">So geht's</a></p>
-      <p class="hint">Klick ihn an, zieh ihm was an, oder scroll runter. Er zeigt dir, was er kann.</p>
+    <section class="hero" id="start" data-show="idle" data-say="Hi! Poke me. Or pick me up.">
+      <h1>Your raccoon for the <span>desktop</span>.</h1>
+      <p class="lead">Zentex lives at the bottom of your screen. He listens, talks back, controls your PC and helps you game and stream. For Windows 10 and 11.</p>
+      <div><a class="btn" href="https://github.com/maggigiulio883-wq/Zentex/releases/latest/download/Zentex-Setup.exe">Download for Windows</a></div>
+      <p class="meta"><span id="version">Latest version</span> · updates itself · <a href="#download">How to install</a></p>
+      <p class="hint">Click him, drag him around, dress him up, or scroll down. He'll show you what he can do.</p>
     </section>
 
-    <section class="feat" data-show="listening" data-say="Ich hör dir zu …">
-      <span class="n">1 · Zuhören</span>
-      <h2>„Hey Zentex“ reicht.</h2>
-      <p>Sag sein Wake-Word, halte <strong>F8</strong> oder klick ihn an. Die Ohren gehen hoch, das Mikro leuchtet, und er hört zu. Deine Stimme wird von Whisper verstanden.</p>
+    <section class="feat" data-show="listening" data-say="I'm listening …">
+      <span class="n">1 · Listening</span>
+      <h2>Just say “Hey Zentex”.</h2>
+      <p>Say his wake word, hold <strong>F8</strong> or click him. His ears go up, the mic lights up, and he listens. Whisper turns your voice into text.</p>
     </section>
 
-    <section class="feat" data-show="talking" data-say="Klar, mach ich. Diesmal.">
-      <span class="n">2 · Antworten</span>
-      <h2>Er redet zurück, laut.</h2>
-      <p>Zentex antwortet mit eigener Stimme, auf Englisch oder Deutsch. Er merkt sich, was du ihm erzählst, und kommt später darauf zurück.</p>
-      <span class="say">„Was steht heute an?“</span>
+    <section class="feat" data-show="talking" data-say="Sure, I'll do it. This time.">
+      <span class="n">2 · Talking</span>
+      <h2>He talks back. Out loud.</h2>
+      <p>Zentex answers in his own voice, in English or German. He remembers what you tell him and brings it up again later.</p>
+      <span class="say">“What's on today?”</span>
     </section>
 
-    <section class="feat" data-show="talking" data-mood="laugh" data-say="Ach, du schon wieder.">
-      <span class="n">3 · Persönlichkeit</span>
-      <h2>Frech, chill oder süß.</h2>
-      <p>Such dir aus, wie er drauf ist. <strong>Frech</strong> roastet dich, <strong>Chill</strong> bleibt entspannt, <strong>Süß</strong> feuert dich an. Sein Gesicht ändert sich mit.</p>
+    <section class="feat" data-show="talking" data-mood="laugh" data-say="Oh. You again.">
+      <span class="n">3 · Personality</span>
+      <h2>Cheeky, chill or sweet.</h2>
+      <p>Pick his attitude. <strong>Cheeky</strong> roasts you, <strong>Chill</strong> stays relaxed, <strong>Sweet</strong> cheers you on. His face changes too.</p>
       <div class="row try" id="modes2"></div>
     </section>
 
-    <section class="feat" data-show="working" data-say="Discord ist offen.">
-      <span class="n">4 · PC steuern</span>
-      <h2>Er klickt für dich.</h2>
-      <p>Apps öffnen und schließen, Links aufrufen, Musik pausieren, und wenn du willst: Maus bewegen, klicken, tippen. Discord-Nachrichten schickt er erst nach einem gesprochenen Ja.</p>
-      <p>Klicks, die <strong>kaufen, bezahlen, löschen, installieren oder senden</strong>, hält er immer zurück, bis du Ja sagst.</p>
+    <section class="feat" data-show="working" data-say="Discord is open.">
+      <span class="n">4 · PC control</span>
+      <h2>He clicks for you.</h2>
+      <p>Open and close apps, open links, pause music, and if you allow it: move the mouse, click and type. He only sends Discord messages after a spoken yes.</p>
+      <p>Clicks that <strong>buy, pay, delete, install or send</strong> are always held back until you say yes.</p>
     </section>
 
-    <section class="feat" data-show="thinking" data-say="Hm, der Boss hat links eine Lücke …">
-      <span class="n">5 · Bildschirm sehen</span>
-      <h2>„Was siehst du?“</h2>
-      <p>Zentex schaut auf deinen Bildschirm, erklärt was da ist und hilft dir im Spiel weiter, notfalls mit einer Websuche. Und wenn du stirbst, lacht er dich aus.</p>
+    <section class="feat" data-show="thinking" data-say="Hm, the boss is open on the left …">
+      <span class="n">5 · Screen vision</span>
+      <h2>“What do you see?”</h2>
+      <p>Zentex looks at your screen, explains what's there and helps you get past that level, with a web search if needed. And when you die, he laughs at you.</p>
     </section>
 
     <section class="feat" data-show="dancing" data-say="Party!">
-      <span class="n">6 · Spaß</span>
-      <h2>Tanzen, laufen, Launen.</h2>
-      <p>Doppelklick, und er tanzt. Er spaziert am Bildschirmrand entlang, schläft ein, wenn nichts los ist, und zeigt Laune: lachen, sauer, überrascht, verliebt, traurig.</p>
+      <span class="n">6 · Fun</span>
+      <h2>Dancing, walking, moods.</h2>
+      <p>Double-click and he dances. He strolls along the edge of your screen, dozes off when nothing's happening and shows his mood: laughing, angry, surprised, in love, sad.</p>
       <div class="row try" id="moods"></div>
     </section>
 
-    <section class="feat" data-show="idle" data-hat="crown" data-say="Steht mir, oder?">
+    <section class="feat" data-show="idle" data-hat="crown" data-say="Looks good on me, right?">
       <span class="n">7 · Outfits</span>
-      <h2>Zieh ihn an.</h2>
-      <p>Cap, Mütze, Krone, Partyhut, Zauberhut, Sonnenbrille, Nerdbrille, Hoodie oder Fliege. Probier's direkt an der Bühne aus.</p>
+      <h2>Dress him up.</h2>
+      <p>Cap, beanie, crown, party hat, wizard hat, sunglasses, nerd glasses, hoodie or bow tie. Try them on right here.</p>
     </section>
 
     <section class="feat" data-show="sleeping" data-say="">
-      <span class="n">8 · Gehirne</span>
-      <h2>Kostenlos starten.</h2>
-      <p>Du wählst in den Einstellungen, wer für ihn denkt. Die Schlüssel bleiben nur auf deinem PC.</p>
+      <span class="n">8 · Brains</span>
+      <h2>Start for free.</h2>
+      <p>In the settings you choose who does his thinking. Your keys stay on your PC.</p>
       <div class="brains">
-        <div><b>Groq</b><span>Denken, Hören, Websuche · gratis</span></div>
-        <div><b>Gemini</b><span>Bildschirm sehen · gratis</span></div>
-        <div><b>Ollama</b><span>Läuft auf deinem PC · ohne Limit</span></div>
-        <div><b>Claude</b><span>Denken · kostenpflichtig</span></div>
+        <div><b>Groq</b><span>Thinking, listening, web search · free</span></div>
+        <div><b>Gemini</b><span>Seeing the screen · free</span></div>
+        <div><b>Ollama</b><span>Runs on your PC · no limits</span></div>
+        <div><b>Claude</b><span>Thinking · paid</span></div>
       </div>
     </section>
 
-    <section class="end" id="download" data-show="waving" data-say="Bis gleich auf deinem Desktop!">
-      <h2>Hol ihn dir.</h2>
-      <a class="btn" href="https://github.com/maggigiulio883-wq/Zentex/releases/latest/download/Zentex-Setup.exe">Zentex-Setup.exe herunterladen</a>
+    <section class="end" id="download" data-show="waving" data-say="See you on your desktop!">
+      <h2>Get him.</h2>
+      <a class="btn" href="https://github.com/maggigiulio883-wq/Zentex/releases/latest/download/Zentex-Setup.exe">Download Zentex-Setup.exe</a>
       <ol class="steps">
-        <li><b>Zentex-Setup.exe</b> herunterladen und starten.</li>
-        <li>Falls Windows SmartScreen warnt: <i>Weitere Informationen → Trotzdem ausführen</i>.</li>
-        <li>Fertig. Zentex startet und legt eine Verknüpfung an.</li>
-        <li><b>Immer aktuell:</b> Bei jedem Start sucht er nach Updates, lädt sie im Hintergrund und installiert sie, wenn du ihn schließt. Deine Einstellungen bleiben.</li>
+        <li>Download <b>Zentex-Setup.exe</b> and run it.</li>
+        <li>If Windows SmartScreen warns you: <i>More info → Run anyway</i>.</li>
+        <li>Done. Zentex starts and adds a shortcut.</li>
+        <li><b>Always up to date:</b> every time he starts, he checks for updates, downloads them in the background and installs them when you close him. Your settings stay.</li>
       </ol>
-      <p class="meta">Lieber ohne Installation? <a href="https://github.com/maggigiulio883-wq/Zentex/releases/latest/download/Zentex.exe">Portable Zentex.exe</a> (aktualisiert sich nicht selbst).</p>
-      <div id="changes" hidden><h3 style="margin:28px 0 10px">Neu in <span id="tag"></span></h3><div id="notes"></div></div>
+      <p class="meta">Rather not install? <a href="https://github.com/maggigiulio883-wq/Zentex/releases/latest/download/Zentex.exe">Portable Zentex.exe</a> (does not update itself).</p>
+      <div id="changes" hidden><h3 style="margin:28px 0 10px">New in <span id="tag"></span></h3><div id="notes"></div></div>
     </section>
   </main>
 
-  <aside class="stage-col" aria-label="Zentex Bühne">
+  <aside class="stage-col" aria-label="Zentex stage">
     <div class="stage" id="stage" data-state="idle" data-mode="frech">
       <div class="screen">
         <div id="bubble" role="status" aria-live="polite"></div>
         <div class="spot"></div>
-  <svg id="buddy" viewBox="0 0 200 230" role="img" aria-label="Zentex, der Assistent">
+  <svg id="buddy" viewBox="0 0 200 230" role="img" aria-label="Zentex the raccoon. Click to poke, drag to pick him up.">
     <ellipse class="shadow" cx="100" cy="218" rx="48" ry="7" fill="#000" opacity=".3"/>
     <g class="char">
       <circle class="ring"       cx="100" cy="115" r="70" fill="none" stroke="#a78bfa" stroke-width="3"/>
@@ -483,15 +486,15 @@ footer{color:var(--muted);font-size:14px;padding:24px max(5vw,16px) 48px;max-wid
   </svg>
       </div>
       <div class="controls">
-        <div class="row"><b>Laune</b><span id="modes" class="row"></span></div>
-        <div class="row"><b>Hut</b><span id="hats" class="row"></span></div>
+        <div class="row"><b>Mode</b><span id="modes" class="row"></span></div>
+        <div class="row"><b>Hat</b><span id="hats" class="row"></span></div>
         <div class="row"><b>Extra</b><span id="extras" class="row"></span></div>
       </div>
     </div>
   </aside>
 </div>
 
-<footer><a href="https://github.com/maggigiulio883-wq/Zentex/releases">Alle Versionen</a> · <a href="https://github.com/maggigiulio883-wq/Zentex/blob/main/GUIDE.md">Anleitung</a></footer>
+<footer><a href="https://github.com/maggigiulio883-wq/Zentex/releases">All versions</a> · <a href="https://github.com/maggigiulio883-wq/Zentex/blob/main/GUIDE.md">Guide</a></footer>
 
 <script>
 {
@@ -499,14 +502,14 @@ footer{color:var(--muted);font-size:14px;padding:24px max(5vw,16px) 48px;max-wid
   const char = stage.querySelector('.char');
   const bubble = document.getElementById('bubble');
   const LINES = {
-    frech: ['Hey! Finger weg.', 'Ich arbeite hier!', 'Noch einmal und ich roaste dich.'],
-    chill: ['Hm?', 'Bin da.', 'Alles easy.'],
-    suess: ['Hehe, das kitzelt!', 'Hallo du!', 'Du bist toll!']
+    frech: ['Hey! Hands off.', 'I\'m working here!', 'Do that again and I\'ll roast you.'],
+    chill: ['Hm?', 'I\'m here.', 'All good.'],
+    suess: ['Hehe, that tickles!', 'Hi there!', 'You\'re awesome!']
   };
-  const MODES = [['frech', 'Frech'], ['chill', 'Chill'], ['suess', 'Süß']];
-  const HATS = [['', 'Keiner'], ['cap', 'Cap'], ['beanie', 'Mütze'], ['crown', 'Krone'], ['party', 'Party'], ['wizard', 'Zauberer']];
-  const EXTRAS = [['glasses', 'sunglasses', 'Sonnenbrille'], ['glasses', 'nerd', 'Nerdbrille'], ['body', 'hoodie', 'Hoodie'], ['body', 'bowtie', 'Fliege']];
-  const MOODS = [['laugh', 'Lachen'], ['angry', 'Sauer'], ['surprised', 'Überrascht'], ['love', 'Verliebt'], ['sad', 'Traurig']];
+  const MODES = [['frech', 'Cheeky'], ['chill', 'Chill'], ['suess', 'Sweet']];
+  const HATS = [['', 'None'], ['cap', 'Cap'], ['beanie', 'Beanie'], ['crown', 'Crown'], ['party', 'Party'], ['wizard', 'Wizard']];
+  const EXTRAS = [['glasses', 'sunglasses', 'Sunglasses'], ['glasses', 'nerd', 'Nerd glasses'], ['body', 'hoodie', 'Hoodie'], ['body', 'bowtie', 'Bow tie']];
+  const MOODS = [['laugh', 'Laugh'], ['angry', 'Angry'], ['surprised', 'Surprised'], ['love', 'In love'], ['sad', 'Sad']];
 
   let bubbleTimer;
   function say(t) {
@@ -518,7 +521,7 @@ footer{color:var(--muted);font-size:14px;padding:24px max(5vw,16px) 48px;max-wid
   function boop() {
     char.classList.remove('boop'); void char.offsetWidth; char.classList.add('boop');
     const l = LINES[stage.dataset.mode];
-    say(stage.dataset.state === 'sleeping' ? 'Was?! Ich war wach. Total.' : l[Math.floor(Math.random() * l.length)]);
+    say(stage.dataset.state === 'sleeping' ? 'What?! I was awake. Totally.' : l[Math.floor(Math.random() * l.length)]);
   }
   function set(key, val) {
     if (val) stage.dataset[key] = val; else delete stage.dataset[key];
@@ -554,8 +557,45 @@ footer{color:var(--muted);font-size:14px;padding:24px max(5vw,16px) 48px;max-wid
   let clickTimer;
   const buddy = document.getElementById('buddy');
   buddy.setAttribute('tabindex', '0');
-  buddy.addEventListener('click', () => { clearTimeout(clickTimer); clickTimer = setTimeout(boop, 220); });
+  // Pick him up: drag anywhere on screen, he dangles, and hops back to the stage when you let go.
+  const col = stage.parentElement;
+  let drag = null, dragged = false;
+  buddy.addEventListener('pointerdown', e => {
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    dragged = false;
+    buddy.classList.remove('back');
+  });
+  buddy.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!dragged && Math.hypot(dx, dy) < 6) return;
+    if (!dragged) {
+      dragged = true;
+      buddy.setPointerCapture(drag.id);
+      stage.dataset.dragging = '';
+      col.classList.add('lifted');
+      say(stage.dataset.mode === 'suess' ? 'Wheee!' : stage.dataset.mode === 'chill' ? 'Oh. We\'re flying.' : 'Hey! Put me down!');
+    }
+    buddy.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+  });
+  function drop() {
+    if (!drag) return;
+    drag = null;
+    if (!dragged) return;
+    delete stage.dataset.dragging;
+    buddy.classList.add('back');
+    buddy.style.transform = '';
+    setTimeout(() => col.classList.remove('lifted'), 450);
+    say('Thanks for the ride.');
+  }
+  buddy.addEventListener('pointerup', drop);
+  buddy.addEventListener('pointercancel', drop);
+  buddy.addEventListener('click', () => {
+    if (dragged) { dragged = false; return; }
+    clearTimeout(clickTimer); clickTimer = setTimeout(boop, 220);
+  });
   buddy.addEventListener('dblclick', () => {
+    if (dragged) return;
     clearTimeout(clickTimer);
     const prev = stage.dataset.state;
     stage.dataset.state = 'dancing'; say('Party!');
@@ -578,14 +618,14 @@ footer{color:var(--muted);font-size:14px;padding:24px max(5vw,16px) 48px;max-wid
       set('mood', d.mood || '');
       say(d.say || '');
     }
-  }, { rootMargin: '-45% 0px -45% 0px' });
+  }, { rootMargin: '-25% 0px -60% 0px' });
   sections.forEach(s => io.observe(s));
 
   // Version and notes from the newest release; blocked inside the Claude viewer, so the page works without them.
   fetch('https://api.github.com/repos/maggigiulio883-wq/Zentex/releases/latest')
     .then(r => r.ok ? r.json() : Promise.reject())
     .then(rel => {
-      document.getElementById('version').textContent = 'Version ' + rel.tag_name.replace(/^v/, '') + ' vom ' + new Date(rel.published_at).toLocaleDateString('de-DE');
+      document.getElementById('version').textContent = 'Version ' + rel.tag_name.replace(/^v/, '') + ' · ' + new Date(rel.published_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       if (rel.body) {
         document.getElementById('tag').textContent = rel.tag_name;
         document.getElementById('notes').textContent = rel.body.replace(/[#*`]/g, '');
