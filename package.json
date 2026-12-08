@@ -1,6 +1,6 @@
 {
   "name": "buddy-mascot",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Zentex, a desktop assistant",
   "author": "Zentex",
   "private": true,
@@ -53,7 +53,8 @@
       {
         "provider": "github",
         "owner": "maggigiulio883-wq",
-        "repo": "Zentex"
+        "repo": "Zentex",
+        "releaseType": "release"
       }
     ]
   },

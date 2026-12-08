@@ -1,0 +1,19 @@
+# Push a tag like v1.2.0 -> builds Zentex-Setup.exe and Zentex.exe on Windows and publishes them as a GitHub release (auto-update reads latest.yml from it).
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: node --test
+      - run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
