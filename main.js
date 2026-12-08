@@ -1,13 +1,14 @@
 // Desktop wrapper: a transparent always-on-top window with the mascot, plus its "brain":
 // "Hey Zentex" / F8 / click -> recording -> Whisper -> Groq or Claude (with desktop tools) -> spoken reply.
 const { app, BrowserWindow, ipcMain, Menu, screen, globalShortcut, shell, desktopCapturer, powerMonitor } = require('electron');
-const { spawn, execFile } = require('child_process');
+const { spawn, execFile, exec } = require('child_process');
+const http = require('http');
 const readline = require('readline');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const Anthropic = require('@anthropic-ai/sdk');
-const { parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
+const { projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
 
 // Everything Zentex says or shows by himself, in English (default) and German. t('key', ...args) picks the app language.
 const TXT = {
@@ -43,6 +44,10 @@ const TXT = {
     thinkError: status => `Error ${status} while thinking.`,
     broken: 'Something broke.',
     hotkeyTaken: key => `Another program is already using ${key}. Just click me to talk.`,
+    claudeReport: (n, where, report, failed) => `(Claude Code, the coding AI, just ${failed ? 'got stuck on' : 'finished'} a job in the project "${where}". Its report: "${report}". Tell ${n} in at most two short sentences what ${failed ? 'went wrong' : 'Claude did'}, fitting your personality. Do not use tools.)`,
+    claudeDone: where => `[laugh] Claude Code is done with "${where}".`,
+    claudeFailed: where => `[sad] Claude Code got stuck on "${where}".`,
+    claudeNeeds: where => `[surprised] Claude Code needs you in "${where}".`,
     greeting: n => `[laugh] Hey ${n}! I'm Zentex. Click me or say "Hey Zentex" when you need something.`,
     testVoice: "[laugh] Hey, this is how I sound now. Not bad, right?",
     settingsTitle: 'Zentex – Settings',
@@ -81,6 +86,10 @@ const TXT = {
     thinkError: status => `Fehler ${status} beim Nachdenken.`,
     broken: 'Irgendwas ist kaputt gegangen.',
     hotkeyTaken: key => `Die Taste ${key} benutzt schon ein anderes Programm. Klick mich einfach an zum Reden.`,
+    claudeReport: (n, where, report, failed) => `(Claude Code, die Coding-KI, ist gerade mit einem Auftrag im Projekt "${where}" ${failed ? 'nicht weitergekommen' : 'fertig geworden'}. Sein Bericht: "${report}". Sag ${n} in höchstens zwei kurzen Sätzen, ${failed ? 'was schiefging' : 'was Claude gemacht hat'}, passend zu deiner Persönlichkeit. Benutze keine Tools.)`,
+    claudeDone: where => `[lachen] Claude Code ist fertig mit "${where}".`,
+    claudeFailed: where => `[traurig] Claude Code hängt bei "${where}" fest.`,
+    claudeNeeds: where => `[überrascht] Claude Code braucht dich bei "${where}".`,
     greeting: n => `[lachen] Hey ${n}! Ich bin Zentex. Klick mich an oder sag „Hey Zentex“, wenn du was willst.`,
     testVoice: '[lachen] Hey, so klinge ich jetzt. Nicht schlecht, oder?',
     settingsTitle: 'Zentex – Einstellungen',
@@ -174,7 +183,7 @@ async function speak(reply, opts = {}) {
       if (!fishWarned) { fishWarned = true; text += t('fishBroken', e.message); }
     }
   }
-  if (!voiceUp) return setTimeout(() => { busy = false; send('state:idle'); }, 1500 + text.length * 50);
+  if (!voiceUp) return setTimeout(() => { busy = false; send('state:idle'); afterSpeech(); }, 1500 + text.length * 50);
   voice.stdin.write(`say:${VOICE_STYLE[mode]}|${text.replace(/[\r\n|]+/g, ' ')}\n`);
 }
 
@@ -463,7 +472,15 @@ ipcMain.on('game-hit', () => { if (game && game.up && !game.hit) game.hit = true
 ipcMain.on('game-start', () => startWhack());
 ipcMain.on('game-abort', () => { if (game) game.abort = true; });
 // Started by voice: wait until he has finished saying "Los geht's", then start.
-function afterSpeech() { if (pendingGame) { pendingGame = false; setTimeout(startWhack, 300); } }
+// Asked out loud for Claude Code (askUser): listen right after the question and hand the answer back instead of thinking about it.
+function afterSpeech() {
+  if (pendingGame) { pendingGame = false; setTimeout(startWhack, 300); }
+  else if (pendingAsk) {
+    const cb = pendingAsk; pendingAsk = null;
+    listen();
+    if (onHeard) onHeard = text => { busy = false; send('state:idle'); if (text) chatPush({ from: 'user', text, voice: true }); cb(text); };
+  }
+}
 
 function applyAutostart() {
   if (!app.isPackaged) return; // only the real exe should start with Windows
@@ -494,7 +511,7 @@ function findShortcuts() {
   return shortcuts;
 }
 
-const { MEDIA_KEYS, OUTFITS, SENDKEYS, tools, PERSONAS, buildSystemPrompt } = require('./brain');
+const { MEDIA_KEYS, OUTFITS, SENDKEYS, tools, claudeTools, CLAUDE_INSTRUCTIONS, PERSONAS, buildSystemPrompt } = require('./brain');
 
 // ---------- hands: find things on screen with Gemini and use mouse and keyboard (input.ps1) ----------
 function useHands(action, extra = {}) {
@@ -565,7 +582,7 @@ function setOutfit(parts) {
 }
 
 // Tools that take a moment get the laptop animation.
-const QUICK_TOOLS = new Set(['remember', 'forget', 'dance', 'set_outfit', 'send_discord_message', 'start_game']);
+const QUICK_TOOLS = new Set(['remember', 'forget', 'dance', 'set_outfit', 'send_discord_message', 'start_game', 'claude_code']);
 
 // Long-term memory: memory.json next to the exe, a plain list of facts the user can also edit.
 const memoryPath = path.join(baseDir, 'memory.json');
@@ -669,10 +686,117 @@ async function runTool(name, input) {
       const o = setOutfit(input);
       return 'Du trägst jetzt: ' + Object.entries(o).map(([k, v]) => `${k}=${v}`).join(', ');
     }
+    case 'claude_code':
+      return startClaude(String(input.task || ''), String(input.project || ''));
     default:
       return 'Unbekanntes Tool.';
   }
 }
+
+// ---------- Claude Code: Zentex is its MCP server (say, ask), hears when it is done (hooks), and gives it jobs (claude_code) ----------
+// Claude Code calls http://127.0.0.1:7865/mcp, its hooks post to /hook. Settings → Claude Code → "Connect" sets both up.
+const CLAUDE_PORT = +process.env.BUDDY_CLAUDE_PORT || 7865; // tests use another port, next to a running Zentex
+const CLAUDE_URL = `http://127.0.0.1:${CLAUDE_PORT}`;
+const claudeJobs = new Set(); // project folders Zentex's own Claude runs are working in
+const folderKey = p => path.resolve(String(p || '')).toLowerCase(); // Windows paths ignore case
+let pendingAsk = null;
+
+async function whenFree() { while (busy || game) await sleep(250); }
+// Says something on his own once he is free: in his words if he has a brain, else the plain line.
+async function announce(prompt, plain) {
+  await whenFree();
+  busy = true; send('state:thinking');
+  let line = '';
+  try { if (pickBrain(loadConfig())) line = await think(prompt, { tools: false }); } catch { }
+  speak(line || plain);
+}
+// Asks out loud and resolves with the spoken answer (afterSpeech does the listening).
+async function askUser(question) {
+  await whenFree();
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { pendingAsk = null; resolve('(no answer)'); }, 120000);
+    pendingAsk = text => { clearTimeout(timer); resolve(text || '(no answer)'); };
+    speak(question);
+  });
+}
+function callClaudeTool(name, args) {
+  if (name === 'ask') return askUser(String(args.question || '').slice(0, 500));
+  whenFree().then(() => speak(String(args.text || '').slice(0, 500)));
+  return 'Zentex is saying it.';
+}
+
+// "Build me an app ...": headless Claude Code in Documents\Zentex Projects\<project>; when it ends, Zentex tells the result.
+function startClaude(task, project) {
+  const name = projectName(project);
+  if (!task.trim() || !name) return 'Aufgabe oder Projektname fehlt.';
+  const cwd = path.join(process.env.BUDDY_PROJECTS_DIR || path.join(app.getPath('documents'), 'Zentex Projects'), name);
+  if (claudeJobs.has(folderKey(cwd))) return `Claude Code arbeitet noch an "${name}". Sag, dass du Bescheid sagst, wenn es fertig ist.`;
+  const again = fs.existsSync(cwd);
+  fs.mkdirSync(cwd, { recursive: true });
+  // The task goes in through stdin, never into the command line (the shell finds claude.cmd; this command is fixed text).
+  // acceptEdits: Claude may write files in the project folder; commands and anything else it would have to ask for are refused.
+  const me = spawn('claude -p --output-format json --permission-mode acceptEdits --allowedTools mcp__zentex' + (again ? ' --continue' : ''),
+    { cwd, shell: true, windowsHide: true });
+  claudeJobs.add(folderKey(cwd));
+  let out = '', err = '';
+  me.stdout.on('data', d => { out += d; });
+  me.stderr.on('data', d => { err += d; });
+  me.stdin.on('error', () => { });
+  me.stdin.end(task);
+  me.on('close', code => {
+    claudeJobs.delete(folderKey(cwd));
+    let r = {};
+    try { r = JSON.parse(out); } catch { }
+    const failed = code !== 0 || !!r.is_error || !r.result;
+    if (!failed && !process.env.BUDDY_TEST) shell.openPath(cwd); // show what Claude built
+    const report = String(r.result || err || 'exit code ' + code).trim().slice(0, 1500);
+    announce(t('claudeReport', userName(loadConfig()), name, report, failed), t(failed ? 'claudeFailed' : 'claudeDone', name));
+  });
+  return `Claude Code arbeitet jetzt an "${name}" (Ordner Dokumente\\Zentex Projects\\${name}). Sag kurz, dass Claude dran ist und du Bescheid sagst, wenn es fertig ist.`;
+}
+
+// Hooks from Claude Code sessions the user runs: "done" (Stop) and "needs your permission" (Notification).
+function onClaudeHook(h) {
+  if (claudeJobs.has(folderKey(h.cwd))) return; // Zentex's own runs report when they end (startClaude)
+  const where = path.basename(String(h.cwd || '')) || 'Claude Code';
+  if (h.hook_event_name === 'Stop') {
+    announce(t('claudeReport', userName(loadConfig()), where, String(h.last_assistant_message || '').slice(0, 1500), false), t('claudeDone', where));
+  } else if (h.hook_event_name === 'Notification') whenFree().then(() => speak(t('claudeNeeds', where)));
+}
+
+function startClaudeBridge() {
+  const server = http.createServer((req, res) => {
+    // Only local programs like Claude Code: a browser always sends Origin with a POST, so no web page can make Zentex talk or listen.
+    if (req.method !== 'POST' || req.headers.origin) return res.writeHead(req.method === 'POST' ? 403 : 405).end();
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 1e6) req.destroy(); });
+    req.on('end', async () => {
+      let msg;
+      try { msg = JSON.parse(body); } catch { return res.writeHead(400).end(); }
+      if (req.url === '/hook') { onClaudeHook(msg); return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}'); }
+      if (req.url !== '/mcp') return res.writeHead(404).end();
+      const reply = await mcpReply(msg, { tools: claudeTools, instructions: CLAUDE_INSTRUCTIONS, version: app.getVersion(), callTool: callClaudeTool })
+        .catch(e => ({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: e.message } }));
+      if (!reply) return res.writeHead(202).end();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply));
+    });
+  });
+  server.on('error', e => console.warn('Claude Code bridge is off:', e.message)); // e.g. a test copy next to the real Zentex
+  server.listen(CLAUDE_PORT, '127.0.0.1');
+}
+
+// Settings → Claude Code → "Connect": Zentex as MCP server (user scope) and his hooks in ~/.claude/settings.json.
+ipcMain.handle('settings:connect-claude', async () => {
+  const failed = await new Promise(resolve => exec(`claude mcp add --transport http --scope user zentex ${CLAUDE_URL}/mcp`, { windowsHide: true },
+    (e, out, errOut) => resolve(!e || /already exists/i.test(out + errOut) ? '' : String(errOut || e.message).trim())));
+  if (failed) return failed;
+  const file = path.join(os.homedir(), '.claude', 'settings.json');
+  // A settings.json that does not parse throws here and is never overwritten.
+  const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) : {};
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(addClaudeHooks(old, CLAUDE_URL + '/hook'), null, 2));
+  return 'ok';
+});
 
 // ---------- brain ----------
 let history = []; // plain text turns only, so old turns can be trimmed safely
@@ -842,6 +966,7 @@ app.whenReady().then(() => {
     win.moveTop();
   }, 2000);
   startVoice();
+  startClaudeBridge();
   warmOllama();
   setInterval(warmOllama, 20 * 60000);
   applyAutostart();

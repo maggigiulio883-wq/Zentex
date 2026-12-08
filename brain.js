@@ -60,7 +60,21 @@ const tools = [
     input_schema: { type: 'object', properties: {
       hat: { type: 'string', enum: OUTFITS.hat }, glasses: { type: 'string', enum: OUTFITS.glasses }, body: { type: 'string', enum: OUTFITS.body },
     }, additionalProperties: false } },
+  { name: 'claude_code', description: 'Gives a job to Claude Code, the coding AI on this PC: build an app, website or game, change or fix one, or answer a question about a project. It works in the background in its own project folder; you say when it is done.',
+    input_schema: { type: 'object', properties: {
+      task: { type: 'string', description: 'Complete instructions for Claude Code in English, with everything the user wants.' },
+      project: { type: 'string', description: 'Short folder name for the project, e.g. "todo-app". The same name continues an earlier project.' },
+    }, required: ['task', 'project'], additionalProperties: false } },
 ];
+
+// What Claude Code can do with Zentex (his MCP server, see main.js): talk to the user and ask them things out loud.
+const claudeTools = [
+  { name: 'say', description: 'Zentex, the desktop raccoon on the user\'s screen, says this out loud. One or two short spoken sentences, no Markdown or code.',
+    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+  { name: 'ask', description: 'Zentex asks the user this question out loud, listens, and returns what they answered by voice ("(no answer)" after 2 minutes). Use it when you need a decision from the user.',
+    inputSchema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] } },
+];
+const CLAUDE_INSTRUCTIONS = 'Zentex is a voice assistant on the user\'s desktop. With say you can tell the user something short out loud; with ask you can ask them a question by voice and get their spoken answer. Keep it short, spoken language, no code.';
 
 // Personalities per language; the keys (frech, chill, suess) are the mode names used everywhere.
 const PERSONAS = {
@@ -87,6 +101,7 @@ const PROMPT = {
     `Minispiel: Wenn ${name} mit dir spielen will (Whack-a-Zentex, hau den Zentex, ein Spiel), rufe start_game auf und sag danach nur kurz etwas wie "Los geht's, klick mich!".`,
     `Outfits: Wenn ${name} sagt, du sollst etwas anziehen oder ausziehen (Cap, Mütze, Krone, Partyhut, Zaubererhut, Sonnenbrille, Nerd-Brille, Hoodie, Fliege), rufe set_outfit auf. Behaupte nie, dass du dich umgezogen hast, ohne set_outfit aufzurufen.`,
     `Discord: Wenn ${name} will, dass du jemandem schreibst, rufe send_discord_message auf, lies Empfänger und Nachricht vor und frag nach. Nur wenn ${name} danach klar ja sagt, rufe confirm_discord_message auf. Sonst nie.`,
+    `Claude Code: Wenn ${name} eine App, Website, ein Spiel oder Programm gebaut, geändert oder repariert haben will ("bau mir ...", "frag Claude ..."), rufe claude_code auf: schreib die Aufgabe ausführlich auf Englisch und gib dem Projekt einen kurzen Ordnernamen. Für Änderungen am selben Projekt nimm denselben Namen. Sag danach nur kurz, dass Claude dran ist und du Bescheid sagst, wenn es fertig ist.`,
     'Beginne JEDE Antwort mit genau einem Stimmungs-Tag in eckigen Klammern, der dein Gesicht steuert: [lachen], [sauer], [überrascht], [verliebt], [traurig] oder [normal]. Danach kommt der gesprochene Text.',
   ],
   en: name => [
@@ -101,6 +116,7 @@ const PROMPT = {
     `Mini game: when ${name} wants to play with you (Whack-a-Zentex, whack the Zentex, a game), call start_game and then just say something short like "Let's go, click me!".`,
     `Outfits: when ${name} tells you to put on or take off something (cap, beanie, crown, party hat, wizard hat, sunglasses, nerd glasses, hoodie, bow tie), call set_outfit. Never claim you changed clothes without calling set_outfit.`,
     `Discord: when ${name} wants you to write to someone, call send_discord_message, read the recipient and message back and ask. Only when ${name} then clearly says yes, call confirm_discord_message. Never otherwise.`,
+    `Claude Code: when ${name} wants an app, website, game or program built, changed or fixed ("build me ...", "ask Claude ..."), call claude_code: write the task out in detail in English and give the project a short folder name. For changes to the same project use the same name. Then just say briefly that Claude is on it and you will say when it is done.`,
     'Start EVERY answer with exactly one mood tag in square brackets that controls your face: [laugh], [angry], [surprised], [love], [sad] or [normal]. The spoken text comes after it.',
   ],
 };
@@ -119,4 +135,4 @@ function buildSystemPrompt({ name, notes, memory = [], mode = 'frech', now = new
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { MEDIA_KEYS, OUTFITS, KEYS, SENDKEYS, tools, PERSONAS, buildSystemPrompt };
+module.exports = { MEDIA_KEYS, OUTFITS, KEYS, SENDKEYS, tools, claudeTools, CLAUDE_INSTRUCTIONS, PERSONAS, buildSystemPrompt };

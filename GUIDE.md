@@ -107,7 +107,29 @@ Ollama needs no key and has no limit, but it is slower (about 10 seconds per ans
 
 ---
 
-## 6. Safety
+## 6. Claude Code
+
+Zentex can hand coding jobs to [Claude Code](https://claude.com/claude-code) and tell you when Claude is done.
+
+**Setup:** install Claude Code and log in once (run `claude` in a terminal). Then in Zentex's settings under **Brain → Claude Code** click **Connect** and restart Claude Code.
+
+| you say | Zentex does |
+|---|---|
+| "Build me an app that tracks my Valorant games" | Claude Code builds it in `Documents\Zentex Projects\<name>` in the background; when it is done, Zentex tells you and opens the folder |
+| "Make the buttons in the Valorant app purple" | Claude continues in the same project |
+
+**While you use Claude Code yourself** (after **Connect**):
+- when Claude finishes, Zentex tells you what it did
+- when Claude needs your permission, Zentex says so
+- Claude can talk to you through Zentex (`say`) and ask you something out loud and hear your answer (`ask`)
+
+**Safety:** jobs Zentex starts may only write files in their project folder. Anything else (running commands, installing) is refused; for that, open the folder in Claude Code yourself. Zentex is only reachable from your own PC (`127.0.0.1:7865`), web pages cannot call him.
+
+**What Connect changes:** it runs `claude mcp add --transport http --scope user zentex http://127.0.0.1:7865/mcp` and adds two hooks (Stop, Notification) to `%USERPROFILE%\.claude\settings.json`; everything else in that file stays. While Zentex is not running, Claude Code may show a short hook error; that is harmless.
+
+---
+
+## 7. Safety
 
 - Zentex **never** clicks Buy, Pay, Cart, Order, Delete, Install, Send or Submit without your "Ja" (yes). This is built into the code, whichever AI is thinking.
 - He sends Discord messages only after your "Ja".
@@ -119,7 +141,7 @@ Ollama needs no key and has no limit, but it is slower (about 10 seconds per ans
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -130,11 +152,12 @@ Ollama needs no key and has no limit, but it is slower (about 10 seconds per ans
 | F8 doesn't work | Another program uses F8. Click Zentex instead. |
 | He speaks with the wrong voice | Pick a fixed voice under "Stimme" in the settings. |
 | Fish error 402 | No Fish credit. Add `"fishModel": "s2.1-pro-free"` to `config.json`. |
+| "Claude Code got stuck" / "'claude' is not recognized" | Install Claude Code, run `claude` once to log in, then restart Zentex. |
 | He can't find what to click | Mouse control needs a **Gemini** key. Describe the target more precisely ("der blaue Anmelden-Button oben rechts" – the blue sign-in button top right). |
 
 ---
 
-## 8. For developers
+## 9. For developers
 
 ```powershell
 node --test           # logic tests, no internet

@@ -10,6 +10,7 @@ A desktop companion for Windows: a little raccoon with a purple headset that liv
 - **Three personalities:** Frech (roasts you), Chill, Süß. Mood faces, outfits, dancing, walking along the screen.
 - **Control your PC:** open and close apps, open links, media keys, and (optional) move the mouse, click and type. Clicks that buy, pay, delete, install or send are always held back until you say yes.
 - **See your screen:** answers "Was siehst du?", helps with games (with a web search), roasts you when you die in a game.
+- **Claude Code:** "build me an app …" hands the job to Claude Code; Zentex tells you when Claude is done and Claude can ask you things out loud (MCP server + hooks, see the guide).
 - **Discord messages** (only after a spoken yes), long-term memory, a mini game (Whack-a-Zentex), a settings window.
 
 ## Brains (pick in the settings)

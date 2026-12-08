@@ -80,4 +80,36 @@ const isRiskyClick = target => RISKY.test(String(target || ''));
 // App language: English unless German is picked in the settings.
 const lang = (cfg = {}) => (cfg.language === 'de' ? 'de' : 'en');
 
-module.exports = { parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang, MOODS };
+// ---------- Claude Code ----------
+// Folder name for a Claude Code project, from what the brain picked: letters, digits, space, dash, underscore (no dots, no slashes).
+const projectName = s => String(s || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 40) || null;
+
+// Adds Zentex's hooks ("Claude is done", "Claude needs you") to Claude Code's settings.json object, once; keeps everything else.
+function addClaudeHooks(settings, url) {
+  const hooks = { ...(settings.hooks || {}) };
+  for (const [event, matcher] of [['Stop'], ['Notification', 'permission_prompt']]) {
+    const groups = hooks[event] || [];
+    if (!JSON.stringify(groups).includes(url)) hooks[event] = [...groups, { ...(matcher && { matcher }), hooks: [{ type: 'http', url, timeout: 5 }] }];
+  }
+  return { ...settings, hooks };
+}
+
+// One JSON-RPC message from Claude Code's MCP client -> Zentex's reply, or null for a notification (nothing to answer).
+async function mcpReply(msg, { tools, instructions, version, callTool }) {
+  if (!msg || msg.id === undefined || msg.id === null) return null;
+  const ok = result => ({ jsonrpc: '2.0', id: msg.id, result });
+  const fail = (code, message) => ({ jsonrpc: '2.0', id: msg.id, error: { code, message } });
+  switch (msg.method) {
+    case 'initialize': return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'zentex', version }, instructions });
+    case 'ping': return ok({});
+    case 'tools/list': return ok({ tools });
+    case 'tools/call': {
+      const { name, arguments: args = {} } = msg.params || {};
+      if (!tools.some(t => t.name === name)) return fail(-32602, 'Unknown tool: ' + name);
+      return ok({ content: [{ type: 'text', text: String(await callTool(name, args)) }] });
+    }
+    default: return fail(-32601, 'Method not found: ' + msg.method);
+  }
+}
+
+module.exports = { projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang, MOODS };

@@ -122,6 +122,8 @@
     <div class="hint" data-i18n="groqHint"></div>
     <div class="row"><label for="apiKey" data-i18n="claudeKey"></label><div class="key"><input type="password" id="apiKey" autocomplete="off" spellcheck="false"><button type="button" data-show="apiKey" data-i18n="show"></button></div></div>
     <div class="hint" data-i18n="claudeHint"></div>
+    <div class="row"><span>Claude Code</span><div><button type="button" id="connectClaude" data-i18n="connect"></button></div></div>
+    <div class="hint" data-i18n="claudeCodeHint"></div>
   </section>
 
   <section aria-labelledby="h-features">
@@ -161,6 +163,8 @@ const I18N = {
     geminiKey: 'Gemini key', geminiHint: 'Free: aistudio.google.com → Get API key. For looking at the screen and clicking precisely.',
     groqKey: 'Groq key', groqHint: 'Free: console.groq.com → API Keys. For listening (Whisper), "Hey Zentex" and web search, and for thinking.',
     claudeKey: 'Claude key (optional)', claudeHint: 'Only used when you pick "Claude" or no other key is there. Costs credit.',
+    connect: 'Connect', claudeCodeHint: 'Say "build me an app …" and Zentex hands it to Claude Code (installed and logged in). "Connect" also lets Zentex tell you when Claude is done and lets Claude ask you things out loud.',
+    claudeConnected: 'Connected ✓ Restart Claude Code.', connectFailed: "Didn't work: ",
     features: 'Features', swWake: 'Listen for "Hey Zentex"', swWakeHint: 'Short speech snippets go to Groq to recognize "Zentex".',
     swControl: 'Control mouse & keyboard', swControlHint: 'Zentex may click and type when you ask. He asks first before buying, deleting or sending.',
     swDeath: 'Death roasts', swDeathHint: 'While gaming, checks every 25 seconds whether you died.',
@@ -186,6 +190,8 @@ const I18N = {
     geminiKey: 'Gemini-Key', geminiHint: 'Kostenlos: aistudio.google.com → Get API key. Für Gucken und genaues Klicken mit der Maus.',
     groqKey: 'Groq-Key', groqHint: 'Kostenlos: console.groq.com → API Keys. Für Hören (Whisper), „Hey Zentex“ und Websuche, und zum Denken.',
     claudeKey: 'Claude-Key (optional)', claudeHint: 'Wird nur benutzt, wenn du „Claude“ wählst oder kein anderer Key da ist. Kostet Guthaben.',
+    connect: 'Verbinden', claudeCodeHint: 'Sag „bau mir eine App …“ und Zentex gibt es an Claude Code (installiert und angemeldet). „Verbinden“ sorgt außerdem dafür, dass Zentex dir sagt, wenn Claude fertig ist, und Claude dich laut etwas fragen kann.',
+    claudeConnected: 'Verbunden ✓ Starte Claude Code neu.', connectFailed: 'Ging nicht: ',
     features: 'Funktionen', swWake: 'Auf „Hey Zentex“ hören', swWakeHint: 'Kurze Sprach-Schnipsel gehen an Groq, um „Zentex“ zu erkennen.',
     swControl: 'Maus & Tastatur steuern', swControlHint: 'Zentex darf auf Zuruf klicken und tippen. Vor Kaufen, Löschen oder Absenden fragt er nach.',
     swDeath: 'Tod-Roasts', swDeathHint: 'Guckt beim Zocken alle 25 Sekunden, ob du gestorben bist.',
@@ -293,6 +299,11 @@ $('addFact').addEventListener('click', () => { const f = $('newFact').value.trim
 $('newFact').addEventListener('keydown', e => { if (e.key === 'Enter') $('addFact').click(); });
 $('testVoice').addEventListener('click', async () => { if (dirty) await save(); window.settingsApi.testVoice(); });
 $('save').addEventListener('click', save);
+$('connectClaude').addEventListener('click', async () => {
+  let r;
+  try { r = await window.settingsApi.connectClaude(); } catch (e) { r = e.message; }
+  setStatus(r === 'ok' ? L.claudeConnected : L.connectFailed + r, r === 'ok' ? 'ok' : 'err');
+});
 document.addEventListener('keydown', e => { if (e.ctrlKey && e.key === 's') { e.preventDefault(); save(); } });
 load().then(() => { if (welcome || !$('name').value) { $('welcome').hidden = false; $('name').focus(); } });
 </script>

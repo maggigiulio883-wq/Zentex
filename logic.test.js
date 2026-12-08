@@ -1,7 +1,7 @@
 // Run: node --test   (no Electron needed)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
+const { projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
 
 test('F31-H1 language: English by default, German only when picked', () => {
   assert.equal(lang({}), 'en');
@@ -106,4 +106,40 @@ test('F03-H1 app search prefers exact, then shortest match', () => {
   assert.equal(findApp(s, 'obs').name, 'OBS Studio');
   assert.equal(findApp(s, 'Spotify'), null);
   assert.equal(findApp(s, '  '), null);
+});
+
+test('CC1 Claude Code project names can not leave the projects folder', () => {
+  assert.equal(projectName('todo-app'), 'todo-app');
+  assert.equal(projectName('Mein Spiel'), 'Mein Spiel');
+  assert.equal(projectName('../../Windows'), 'Windows');
+  assert.equal(projectName('C:\\Users\\x'), 'CUsersx');
+  assert.equal(projectName('..'), null);
+  assert.equal(projectName(''), null);
+});
+test('CC2 hooks are added once and nothing else in settings.json is lost', () => {
+  const url = 'http://127.0.0.1:7865/hook';
+  const mine = { matcher: 'Bash', hooks: [{ type: 'command', command: 'lint' }] };
+  const before = { model: 'opus', hooks: { Stop: [mine], PreToolUse: [mine] } };
+  const once = addClaudeHooks(before, url);
+  assert.equal(once.model, 'opus');
+  assert.deepEqual(once.hooks.PreToolUse, [mine]);
+  assert.deepEqual(once.hooks.Stop, [mine, { hooks: [{ type: 'http', url, timeout: 5 }] }]);
+  assert.deepEqual(once.hooks.Notification, [{ matcher: 'permission_prompt', hooks: [{ type: 'http', url, timeout: 5 }] }]);
+  assert.deepEqual(addClaudeHooks(once, url), once);
+  assert.deepEqual(addClaudeHooks({}, url).hooks.Stop.length, 1);
+});
+test('CC3 MCP: initialize, list, call, unknown, notifications', async () => {
+  const tools = [{ name: 'say', inputSchema: { type: 'object' } }];
+  const calls = [];
+  const opts = { tools, instructions: 'hi', version: '1', callTool: async (n, a) => { calls.push([n, a]); return 'done'; } };
+  const init = await mcpReply({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }, opts);
+  assert.equal(init.result.protocolVersion, '2025-06-18');
+  assert.equal(init.result.instructions, 'hi');
+  assert.deepEqual((await mcpReply({ id: 2, method: 'tools/list' }, opts)).result.tools, tools);
+  assert.deepEqual((await mcpReply({ id: 3, method: 'tools/call', params: { name: 'say', arguments: { text: 'yo' } } }, opts)).result,
+    { content: [{ type: 'text', text: 'done' }] });
+  assert.deepEqual(calls, [['say', { text: 'yo' }]]);
+  assert.equal((await mcpReply({ id: 4, method: 'tools/call', params: { name: 'rm' } }, opts)).error.code, -32602);
+  assert.equal((await mcpReply({ id: 5, method: 'resources/list' }, opts)).error.code, -32601);
+  assert.equal(await mcpReply({ method: 'notifications/initialized' }, opts), null);
 });
