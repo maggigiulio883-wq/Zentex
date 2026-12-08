@@ -31,6 +31,8 @@ npm start          # dev
 npm run dist       # builds Zentex-Setup.exe (installer, auto-updates) and portable Zentex.exe into dist/
 ```
 
+Download page: `docs/index.html` (GitHub Pages, branch `main`, folder `/docs`). It always links the newest release.
+
 Windows 10/11 only (PowerShell helpers for voice, mouse and keyboard). Zentex speaks **English** by default; switch him to **German** under *Settings → Language*.
 
 ## Tests
