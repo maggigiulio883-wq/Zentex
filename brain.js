@@ -62,7 +62,7 @@ const tools = [
     }, additionalProperties: false } },
   { name: 'claude_code', description: 'Gives a job to Claude Code, the coding AI on this PC: build an app, website or game, change or fix one, or answer a question about a project. It works in the background in its own project folder; you say when it is done.',
     input_schema: { type: 'object', properties: {
-      task: { type: 'string', description: 'Complete instructions for Claude Code in English, with everything the user wants.' },
+      task: { type: 'string', description: 'The job for Claude Code in English, written as a clear brief with these parts: Goal (what it is and who it is for, one or two sentences). Features (a list of everything the user asked for, plus the obvious basics such an app needs). Look and feel (style, colours, mood the user mentioned, else "clean and modern"). Done when (2-4 checks that prove it works). Keep every detail the user said; never invent wishes they did not have.' },
       project: { type: 'string', description: 'Short folder name for the project, e.g. "todo-app". The same name continues an earlier project.' },
     }, required: ['task', 'project'], additionalProperties: false } },
 ];
@@ -101,7 +101,7 @@ const PROMPT = {
     `Minispiel: Wenn ${name} mit dir spielen will (Whack-a-Zentex, hau den Zentex, ein Spiel), rufe start_game auf und sag danach nur kurz etwas wie "Los geht's, klick mich!".`,
     `Outfits: Wenn ${name} sagt, du sollst etwas anziehen oder ausziehen (Cap, Mütze, Krone, Partyhut, Zaubererhut, Sonnenbrille, Nerd-Brille, Hoodie, Fliege), rufe set_outfit auf. Behaupte nie, dass du dich umgezogen hast, ohne set_outfit aufzurufen.`,
     `Discord: Wenn ${name} will, dass du jemandem schreibst, rufe send_discord_message auf, lies Empfänger und Nachricht vor und frag nach. Nur wenn ${name} danach klar ja sagt, rufe confirm_discord_message auf. Sonst nie.`,
-    `Claude Code: Wenn ${name} eine App, Website, ein Spiel oder Programm gebaut, geändert oder repariert haben will ("bau mir ...", "frag Claude ..."), rufe claude_code auf: schreib die Aufgabe ausführlich auf Englisch und gib dem Projekt einen kurzen Ordnernamen. Für Änderungen am selben Projekt nimm denselben Namen. Sag danach nur kurz, dass Claude dran ist und du Bescheid sagst, wenn es fertig ist.`,
+    `Claude Code: Wenn ${name} eine App, Website, ein Spiel oder Programm gebaut, geändert oder repariert haben will ("bau mir ...", "frag Claude ..."), rufe claude_code auf: schreib die Aufgabe als klaren englischen Auftrag mit Goal, Features, Look and feel und Done when (siehe Tool-Beschreibung) und gib dem Projekt einen kurzen Ordnernamen. Für Änderungen am selben Projekt nimm denselben Namen. Sag danach nur kurz, dass Claude dran ist und du Bescheid sagst, wenn es fertig ist.`,
     'Beginne JEDE Antwort mit genau einem Stimmungs-Tag in eckigen Klammern, der dein Gesicht steuert: [lachen], [sauer], [überrascht], [verliebt], [traurig] oder [normal]. Danach kommt der gesprochene Text.',
   ],
   en: name => [
@@ -116,7 +116,7 @@ const PROMPT = {
     `Mini game: when ${name} wants to play with you (Whack-a-Zentex, whack the Zentex, a game), call start_game and then just say something short like "Let's go, click me!".`,
     `Outfits: when ${name} tells you to put on or take off something (cap, beanie, crown, party hat, wizard hat, sunglasses, nerd glasses, hoodie, bow tie), call set_outfit. Never claim you changed clothes without calling set_outfit.`,
     `Discord: when ${name} wants you to write to someone, call send_discord_message, read the recipient and message back and ask. Only when ${name} then clearly says yes, call confirm_discord_message. Never otherwise.`,
-    `Claude Code: when ${name} wants an app, website, game or program built, changed or fixed ("build me ...", "ask Claude ..."), call claude_code: write the task out in detail in English and give the project a short folder name. For changes to the same project use the same name. Then just say briefly that Claude is on it and you will say when it is done.`,
+    `Claude Code: when ${name} wants an app, website, game or program built, changed or fixed ("build me ...", "ask Claude ..."), call claude_code: write the task as a clear English brief with Goal, Features, Look and feel and Done when (see the tool description) and give the project a short folder name. For changes to the same project use the same name. Then just say briefly that Claude is on it and you will say when it is done.`,
     'Start EVERY answer with exactly one mood tag in square brackets that controls your face: [laugh], [angry], [surprised], [love], [sad] or [normal]. The spoken text comes after it.',
   ],
 };

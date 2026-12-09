@@ -8,7 +8,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const Anthropic = require('@anthropic-ai/sdk');
-const { projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
+const { claudeBrief, projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
 
 // Everything Zentex says or shows by himself, in English (default) and German. t('key', ...args) picks the app language.
 const TXT = {
@@ -742,7 +742,7 @@ function startClaude(task, project) {
   me.stdout.on('data', d => { out += d; });
   me.stderr.on('data', d => { err += d; });
   me.stdin.on('error', () => { });
-  me.stdin.end(task);
+  me.stdin.end(claudeBrief(task, { again, language: lang(loadConfig()), user: loadConfig().name || undefined }));
   me.on('close', code => {
     claudeJobs.delete(folderKey(cwd));
     let r = {};

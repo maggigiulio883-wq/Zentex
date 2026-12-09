@@ -143,3 +143,14 @@ test('CC3 MCP: initialize, list, call, unknown, notifications', async () => {
   assert.equal((await mcpReply({ id: 5, method: 'resources/list' }, opts)).error.code, -32601);
   assert.equal(await mcpReply({ method: 'notifications/initialized' }, opts), null);
 });
+
+test('claudeBrief wraps the task with context, limits and how to report', () => {
+  const { claudeBrief } = require('./logic');
+  const b = claudeBrief('Goal: a todo app', { language: 'de', user: 'Alex' });
+  assert.match(b, /working for Alex/);
+  assert.match(b, /<task>\nGoal: a todo app\n<\/task>/);
+  assert.match(b, /cannot run shell commands/);
+  assert.match(b, /spoken German sentences/);
+  assert.match(b, /empty/);
+  assert.match(claudeBrief('x', { again: true }), /earlier job/);
+});

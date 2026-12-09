@@ -56,7 +56,9 @@ test('CC-E4 claude_code: job runs in its project folder with the task on stdin, 
   const again = await app.evaluate((_e, a) => global.__buddyRunTool('claude_code', a), { task: 'x', project: 'todo' });
   expect(again).toContain('noch'); // still busy with that project
   await expect(bubble()).toHaveText('Claude Code is done with "todo".', { timeout: 20000 });
-  expect(fs.readFileSync(path.join(projects, 'todo', 'task.txt'), 'utf8')).toBe('Make a todo app; rm -rf /');
+  const sent = fs.readFileSync(path.join(projects, 'todo', 'task.txt'), 'utf8');
+  expect(sent).toContain('<task>\nMake a todo app; rm -rf /\n</task>'); // the task, wrapped in Zentex's brief
+  expect(sent).toContain('cannot run shell commands');
   const run = fs.readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse).find(l => l.args[0] === '-p');
   expect(run.args).toEqual(['-p', '--output-format', 'json', '--permission-mode', 'acceptEdits', '--allowedTools', 'mcp__zentex']);
 });

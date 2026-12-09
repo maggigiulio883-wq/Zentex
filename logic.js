@@ -112,4 +112,23 @@ async function mcpReply(msg, { tools, instructions, version, callTool }) {
   }
 }
 
-module.exports = { projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang, MOODS };
+// Wraps the task Zentex's brain wrote in the context Claude Code needs to do good work on its own:
+// who it works for, what it can't do in this mode, when it is done, how to ask back, how to report.
+function claudeBrief(task, { again = false, language = 'en', user = 'the user' } = {}) {
+  const spoken = language === 'de' ? 'German' : 'English';
+  return [
+    `You are working for ${user}, who is not a programmer. They asked their desktop voice assistant Zentex for this, and Zentex passed it on to you. Nobody is watching the terminal.`,
+    again ? 'This folder already holds the project from an earlier job. Read it first and change it; do not start over.' : 'This folder is empty. Build the project here from scratch.',
+    '',
+    '<task>', task.trim(), '</task>',
+    '',
+    '<how_to_work>',
+    '- You can create and edit files in this folder, but you cannot run shell commands (no npm, pip, git, builds or servers). So pick tech that works without installing anything: for apps, sites and games prefer one index.html with plain HTML, CSS and JavaScript that runs by double-clicking it.',
+    '- Make it complete and working, not a sketch: real content instead of placeholders, it looks good, handles the obvious edge cases, and works with keyboard and mouse.',
+    '- Fill small gaps with sensible choices yourself. Only if a decision really changes the result, ask one short question with the zentex ask tool; it is spoken aloud, so plain words, no code.',
+    `- When you are done, check the files once more against the task, then call the zentex say tool with one or two short spoken ${spoken} sentences: what you built and how to open it (e.g. "double-click index.html in the Zentex Projects folder").`,
+    '</how_to_work>',
+  ].join('\n');
+}
+
+module.exports = { claudeBrief, projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang, MOODS };
