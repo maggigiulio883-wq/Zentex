@@ -131,4 +131,16 @@ function claudeBrief(task, { again = false, language = 'en', user = 'the user' }
   ].join('\n');
 }
 
-module.exports = { claudeBrief, projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang, MOODS };
+// Gemini reports normalized coordinates. Electron windows are placed in logical pixels.
+function pointerPosition(box, bounds) {
+  if (!Array.isArray(box) || box.length !== 4 ||
+      box.some(value => !Number.isFinite(value) || value < 0 || value > 1000)) return null;
+  const [top, left, bottom, right] = box;
+  if (top >= bottom || left >= right) return null;
+  return {
+    x: bounds.x + Math.min(bounds.width - 1, Math.round((left + right) * bounds.width / 2000)),
+    y: bounds.y + Math.min(bounds.height - 1, Math.round((top + bottom) * bounds.height / 2000)),
+  };
+}
+
+module.exports = { pointerPosition, claudeBrief, projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang, MOODS };

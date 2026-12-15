@@ -6,6 +6,12 @@ Runs on **Windows 10 and 11**. Zentex speaks **English** by default; you can swi
 
 ---
 
+## Try the purple pointer
+
+Right-click Zentex and choose **Preview purple pointer** to see it without an API key. With a Gemini key, say “Show me the search box” or “Zeig mir das Suchfeld”. Zentex sends a screenshot of the primary display to Gemini to find the target. His purple arrow highlights it for 14 seconds while your mouse remains free.
+
+To act on the screen, enable mouse and keyboard control and ask separately, for example “Click the search box”. Windows uses your real mouse for this step. Screen recognition can make mistakes.
+
 ## 1. Install
 
 ### Option A: ready-made exe (easiest)

@@ -154,3 +154,22 @@ test('claudeBrief wraps the task with context, limits and how to report', () => 
   assert.match(b, /empty/);
   assert.match(claudeBrief('x', { again: true }), /earlier job/);
 });
+
+test('screen boxes map to logical display coordinates, including edges', () => {
+  const { pointerPosition } = require('./logic');
+  const bounds = { x: -800, y: 30, width: 800, height: 600 };
+  assert.deepEqual(pointerPosition([100, 200, 300, 800], bounds), { x: -400, y: 150 });
+  assert.deepEqual(pointerPosition([999, 999, 1000, 1000], bounds), { x: -1, y: 629 });
+  for (const box of [null, [], [1, 2, 1, 3], [0, 9, 6, 3], [-1, 1, 2, 3], [1, 2, 3, 1001], [1, '2', 3, 4], [NaN, 2, 3, 4]]) {
+    assert.equal(pointerPosition(box, bounds), null);
+  }
+});
+
+test('explanations only allow read-only tools and the purple pointer', () => {
+  const { availableTools } = require('./brain');
+  for (const text of ['Zeig mir das Suchfeld', 'Hey Zentex, erklär mir das', 'Kannst du mir zeigen, wo das ist?', 'Show me the menu', 'Where is Save?']) {
+    assert.deepEqual(availableTools(text).map(t => t.name).sort(), ['look_at_screen', 'show_on_screen', 'web_search']);
+  }
+  assert.ok(availableTools('Klick auf das Suchfeld').some(t => t.name === 'click_on'));
+  assert.deepEqual(availableTools('Show me the menu', { tools: false }), []);
+});

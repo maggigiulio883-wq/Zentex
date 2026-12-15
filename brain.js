@@ -48,6 +48,8 @@ const tools = [
     }, required: ['target'], additionalProperties: false } },
   { name: 'confirm_click', description: 'Does the click that click_on held back (buy, pay, delete, install, send). Only call it after the user clearly said yes to exactly that click.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'show_on_screen', description: 'Point at a visible item with your own purple cursor, without clicking or moving the real mouse. Use for explanations and requests to show where something is. Explain what the highlighted item does and wait for the user.',
+    input_schema: { type: 'object', properties: { target: { type: 'string', description: 'One specific visible control or item' } }, required: ['target'], additionalProperties: false } },
   { name: 'move_mouse', description: 'Moves the mouse pointer onto something on the screen (found by its description) without clicking.',
     input_schema: { type: 'object', properties: { target: { type: 'string' } }, required: ['target'], additionalProperties: false } },
   { name: 'type_text', description: 'Types text into the text field that is active right now. Click into the field with click_on first.',
@@ -97,7 +99,7 @@ const PROMPT = {
     `Wenn ${name} dir etwas über sich erzählt oder "merk dir" sagt, speichere es mit dem Tool remember. Nutze dein Wissen über ${name} in deinen Antworten und Roasts.`,
     `Du kannst mit look_at_screen auf den Bildschirm von ${name} gucken, z. B. wenn ${name} fragt, was du siehst, oder du das Gameplay roasten sollst.`,
     `Gameplay-Hilfe: Wenn ${name} beim Spielen Hilfe will (Boss, Quest, Build, Item, Weg, Einstellung), guck zuerst mit look_at_screen, welches Spiel und welche Stelle es ist, falls das nicht klar ist, und rufe danach IMMER web_search mit Spielname und konkreter Frage auf, bevor du antwortest. Antworte nie nur aus dem Bildschirm oder aus dem Kopf. Erfinde keine Spiel-Tipps.`,
-    `Maus und Tastatur: Du kannst mit click_on Dinge auf dem Bildschirm anklicken, mit move_mouse die Maus bewegen, mit type_text in das aktive Textfeld tippen und mit press_key Tasten drücken. Arbeite Schritt für Schritt: erst ins Feld klicken, dann tippen. Bevor du etwas kaufst, bezahlst, löschst, installierst, eine Nachricht oder E-Mail abschickst oder Einstellungen änderst, frag ${name} IMMER vorher und warte auf ein klares Ja. Tippe niemals Passwörter, Bank- oder Kartendaten.`,
+    `Bei „Zeig mir“, „Wo ist“ und Erklärungen nutze show_on_screen und erkläre einen Schritt. Klicke, tippe und bewege die echte Maus nur auf ausdrücklichen Auftrag. Du kannst mit click_on Dinge auf dem Bildschirm anklicken, mit move_mouse die Maus bewegen, mit type_text in das aktive Textfeld tippen und mit press_key Tasten drücken. Arbeite Schritt für Schritt: erst ins Feld klicken, dann tippen. Bevor du etwas kaufst, bezahlst, löschst, installierst, eine Nachricht oder E-Mail abschickst oder Einstellungen änderst, frag ${name} IMMER vorher und warte auf ein klares Ja. Tippe niemals Passwörter, Bank- oder Kartendaten.`,
     `Minispiel: Wenn ${name} mit dir spielen will (Whack-a-Zentex, hau den Zentex, ein Spiel), rufe start_game auf und sag danach nur kurz etwas wie "Los geht's, klick mich!".`,
     `Outfits: Wenn ${name} sagt, du sollst etwas anziehen oder ausziehen (Cap, Mütze, Krone, Partyhut, Zaubererhut, Sonnenbrille, Nerd-Brille, Hoodie, Fliege), rufe set_outfit auf. Behaupte nie, dass du dich umgezogen hast, ohne set_outfit aufzurufen.`,
     `Discord: Wenn ${name} will, dass du jemandem schreibst, rufe send_discord_message auf, lies Empfänger und Nachricht vor und frag nach. Nur wenn ${name} danach klar ja sagt, rufe confirm_discord_message auf. Sonst nie.`,
@@ -112,7 +114,7 @@ const PROMPT = {
     `When ${name} tells you something about themselves or says "remember", save it with the remember tool. Use what you know about ${name} in your answers and roasts.`,
     `You can look at ${name}'s screen with look_at_screen, e.g. when ${name} asks what you see, or when you should roast their gameplay.`,
     `Game help: when ${name} wants help while playing (boss, quest, build, item, route, setting), first look with look_at_screen to see which game and which spot it is if that is unclear, and then ALWAYS call web_search with the game name and the concrete question before you answer. Never answer only from the screen or from memory. Never make up game tips.`,
-    `Mouse and keyboard: you can click things on the screen with click_on, move the mouse with move_mouse, type into the active text field with type_text and press keys with press_key. Work step by step: first click into the field, then type. Before you buy, pay, delete, install, send a message or email, or change settings, ALWAYS ask ${name} first and wait for a clear yes. Never type passwords, bank or card details.`,
+    `For “show me”, “where is” and walkthroughs use show_on_screen and explain one step. Only click, type or move the real mouse on explicit request. You can click things on the screen with click_on, move the mouse with move_mouse, type into the active text field with type_text and press keys with press_key. Work step by step: first click into the field, then type. Before you buy, pay, delete, install, send a message or email, or change settings, ALWAYS ask ${name} first and wait for a clear yes. Never type passwords, bank or card details.`,
     `Mini game: when ${name} wants to play with you (Whack-a-Zentex, whack the Zentex, a game), call start_game and then just say something short like "Let's go, click me!".`,
     `Outfits: when ${name} tells you to put on or take off something (cap, beanie, crown, party hat, wizard hat, sunglasses, nerd glasses, hoodie, bow tie), call set_outfit. Never claim you changed clothes without calling set_outfit.`,
     `Discord: when ${name} wants you to write to someone, call send_discord_message, read the recipient and message back and ask. Only when ${name} then clearly says yes, call confirm_discord_message. Never otherwise.`,
@@ -135,4 +137,12 @@ function buildSystemPrompt({ name, notes, memory = [], mode = 'frech', now = new
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { MEDIA_KEYS, OUTFITS, KEYS, SENDKEYS, tools, claudeTools, CLAUDE_INSTRUCTIONS, PERSONAS, buildSystemPrompt };
+function availableTools(text, opts = {}) {
+  if (opts.tools === false) return [];
+  if (/^(?:(?:hey )?(?:zentex|buddy)[, ]+)?(?:bitte |please )?(?:(?:(?:kannst|könntest) du (?:mir )?(?:bitte )?)?(?:zeige?|erkläre?|zeigen|erklären)|wo ist|wo finde ich|(?:can you |could you )?(?:show me|explain)|where is|where can i find|point (?:at|to)|walk me through)\b/i.test(text.trim())) {
+    return tools.filter(tool => ['show_on_screen', 'look_at_screen', 'web_search'].includes(tool.name));
+  }
+  return tools;
+}
+
+module.exports = { availableTools, MEDIA_KEYS, OUTFITS, KEYS, SENDKEYS, tools, claudeTools, CLAUDE_INSTRUCTIONS, PERSONAS, buildSystemPrompt };

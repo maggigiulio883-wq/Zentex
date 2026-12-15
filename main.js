@@ -8,7 +8,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const Anthropic = require('@anthropic-ai/sdk');
-const { claudeBrief, projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
+const { pointerPosition, claudeBrief, projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
 
 // Everything Zentex says or shows by himself, in English (default) and German. t('key', ...args) picks the app language.
 const TXT = {
@@ -230,6 +230,7 @@ function startWake() { if (enabled('wakeWord') && loadConfig().groqKey) send('wa
 function stopWake() { send('wake:off'); }
 
 async function answer(text, opts = {}) {
+  dismissPointer();
   chatPush({ from: 'user', text, voice: !opts.typed });
   chatBusy(true);
   send('state:thinking');
@@ -511,7 +512,7 @@ function findShortcuts() {
   return shortcuts;
 }
 
-const { MEDIA_KEYS, OUTFITS, SENDKEYS, tools, claudeTools, CLAUDE_INSTRUCTIONS, PERSONAS, buildSystemPrompt } = require('./brain');
+const { MEDIA_KEYS, OUTFITS, SENDKEYS, availableTools, claudeTools, CLAUDE_INSTRUCTIONS, PERSONAS, buildSystemPrompt } = require('./brain');
 
 // ---------- hands: find things on screen with Gemini and use mouse and keyboard (input.ps1) ----------
 function useHands(action, extra = {}) {
@@ -519,17 +520,55 @@ function useHands(action, extra = {}) {
     { windowsHide: true, env: { ...process.env, BUDDY_ACTION: action, ...extra } },
     (err, out) => resolve(err ? 'Fehler: ' + err.message : String(out).trim())));
 }
-// Where is "<target>"? Screenshot without Zentex on it, Gemini answers with a box (0-1000), we return real pixels.
+// A click-through window keeps the teaching pointer independent of the Windows mouse.
+let pointerWindow;
+function dismissPointer() {
+  if (pointerWindow && !pointerWindow.isDestroyed()) pointerWindow.destroy();
+  pointerWindow = null;
+}
+
+async function showPointer(spot, target, duration) {
+  dismissPointer();
+  const bounds = screen.getPrimaryDisplay().bounds;
+  const width = Math.min(440, bounds.width);
+  const height = Math.min(144, bounds.height);
+  const x = Math.max(bounds.x, Math.min(spot.x - width / 2, bounds.x + bounds.width - width));
+  const y = Math.max(bounds.y, Math.min(spot.y - height / 2, bounds.y + bounds.height - height));
+  const overlay = new BrowserWindow({
+    x, y, width, height, show: false, transparent: true, frame: false,
+    focusable: false, skipTaskbar: true, resizable: false, hasShadow: false,
+    webPreferences: { sandbox: true, contextIsolation: true },
+  });
+  pointerWindow = overlay;
+  overlay.setIgnoreMouseEvents(true);
+  overlay.setAlwaysOnTop(true, 'screen-saver');
+  try {
+    await overlay.loadFile('pointer.html', { query: {
+      x: String(spot.x - x), y: String(spot.y - y), target: target.slice(0, 100),
+    } });
+    if (overlay.isDestroyed()) return false;
+    overlay.showInactive();
+    const timer = setTimeout(() => overlay.destroy(), duration);
+    overlay.once('closed', () => clearTimeout(timer));
+    return true;
+  } catch (error) {
+    if (!overlay.isDestroyed()) overlay.destroy();
+    throw error;
+  }
+}
+
 // Only Gemini is used: in tests it hit buttons to the pixel, Groq's vision model was off by 100-230 px.
 async function locate(target, cfg) {
-  if (!cfg.geminiKey) return { error: 'Für Maus-Steuerung brauche ich einen Gemini-Key (Einstellungen).' };
+  if (!target.trim()) return { error: 'Missing screen target.' };
+  if (!cfg.geminiKey) return { error: lang(cfg) === 'de' ? 'Zum Zeigen brauche ich einen Gemini-Key in den Einstellungen.' : 'Add a Gemini key in Settings so I can point at your screen.' };
+  dismissPointer();
   if (!geminiUp()) return { error: 'Gemini ist gerade überlastet, ich kann gerade nicht genau zielen. Versuch es gleich nochmal.' };
   const display = screen.getPrimaryDisplay();
   if (alive()) { win.setOpacity(0); await sleep(120); } // don't let Zentex cover what he looks for
   let src;
   try {
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1280, height: 800 } });
-    src = sources.find(s => s.display_id === String(display.id)) || sources[0];
+    src = sources.find(s => s.display_id === String(display.id)) || (sources.length === 1 && sources[0]);
   } finally { if (alive()) win.setOpacity(1); }
   if (!src) return { error: t('noScreen') };
   const res = await chat('gemini', cfg, {
@@ -543,17 +582,30 @@ async function locate(target, cfg) {
   const text = (await res.json()).choices[0].message.content || '';
   let box;
   try { box = JSON.parse(text.match(/\{[\s\S]*\}/)[0]).box_2d; } catch { }
-  if (!Array.isArray(box) || box.length !== 4 || box.some(n => typeof n !== 'number')) return { error: `Ich finde "${target}" nicht auf dem Bildschirm.` };
-  const [y0, x0, y1, x1] = box;
-  const b = display.bounds, f = display.scaleFactor;
-  return { x: Math.round((b.x + ((x0 + x1) / 2000) * b.width) * f), y: Math.round((b.y + ((y0 + y1) / 2000) * b.height) * f) };
+  const position = pointerPosition(box, display.bounds);
+  if (!position || screen.getPrimaryDisplay().id !== display.id) {
+    return { error: lang(cfg) === 'de' ? 'Ich finde das Ziel nicht auf dem Hauptbildschirm.' : 'I cannot find that on the primary screen.' };
+  }
+  return position;
 }
 async function pointAt(target, action, cfg) {
   const spot = await locate(target, cfg);
   if (spot.error) return spot.error;
-  if (alive()) win.setIgnoreMouseEvents(true); // a click on a spot under Zentex must reach the app below him
-  try { const r = await useHands(action, { BUDDY_X: String(spot.x), BUDDY_Y: String(spot.y) }); return r === 'OK' ? `Erledigt (${action} auf "${target}").` : r; }
-  finally { setTimeout(() => { if (alive()) win.setIgnoreMouseEvents(false); }, 300); }
+  const teaching = action === 'show';
+  if (!await showPointer(spot, target, teaching ? 14000 : 3000)) return 'Pointer cancelled.';
+  if (teaching) return 'Highlighted with the purple pointer. Explain this item and wait for the user.';
+  if (!enabled('computerControl')) {
+    dismissPointer();
+    return 'Mouse and keyboard control is disabled.';
+  }
+  const pixels = screen.dipToScreenPoint(spot);
+  if (alive()) win.setIgnoreMouseEvents(true);
+  try {
+    const result = await useHands(action, { BUDDY_X: String(pixels.x), BUDDY_Y: String(pixels.y) });
+    return result === 'OK' ? 'Erledigt (' + action + ' auf "' + target + '").' : result;
+  } finally {
+    if (alive()) win.setIgnoreMouseEvents(false);
+  }
 }
 
 // ---------- web search: Groq's built-in browser search; its answer is spoken directly ----------
@@ -652,6 +704,8 @@ async function runTool(name, input) {
       const result = await sendDiscord(p);
       return result === 'OK' ? `Gesendet an ${p.to}.` : result;
     }
+    case 'show_on_screen':
+      return pointAt(String(input.target || ''), 'show', loadConfig());
     case 'click_on':
     case 'move_mouse':
     case 'type_text':
@@ -675,6 +729,10 @@ async function runTool(name, input) {
       return input.press_enter && r === 'OK' ? useHands('key', { BUDDY_KEY: '{ENTER}' }) : r;
     }
     case 'confirm_click': {
+      if (!enabled('computerControl')) {
+        pendingClick = null;
+        return 'Mouse and keyboard control is disabled.';
+      }
       if (!pendingClick) return 'Es gibt keinen Klick, der auf ein Ja wartet.';
       const p = pendingClick; pendingClick = null;
       return pointAt(p.target, p.action, loadConfig());
@@ -821,7 +879,8 @@ async function thinkChat(provider, text, cfg, opts = {}) {
   }
 }
 async function thinkChatOnce(provider, text, cfg, opts = {}) {
-  const groqTools = tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+  const selectedTools = availableTools(text, opts);
+  const groqTools = selectedTools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
   const messages = [{ role: 'system', content: systemPrompt(cfg) }, ...history, { role: 'user', content: text }];
   let useTools = opts.tools !== false, screen = '';
   for (let i = 0; i < 10; i++) { // up to 10 steps: click, type, check ...
@@ -852,6 +911,7 @@ async function thinkChatOnce(provider, text, cfg, opts = {}) {
       let args = {};
       try { args = JSON.parse(call.function.arguments || '{}'); } catch { }
       // The search answer is already in Zentex's voice: speak it directly (saves a round trip and tokens).
+      if (!selectedTools.some(tool => tool.name === call.function.name)) return t('tangled');
       if (call.function.name === 'web_search') return remember(text, await webSearch(String(args.question || text), cfg));
       const result = await runTool(call.function.name, args);
       if (call.function.name === 'look_at_screen') screen = result;
@@ -868,6 +928,7 @@ async function think(text, opts = {}) {
   const apiKey = cfg.apiKey || process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return t('noBrain');
   const client = new Anthropic({ apiKey });
+  const selectedTools = availableTools(text, opts);
   const messages = [...history, { role: 'user', content: text }];
 
   for (let i = 0; i < 10; i++) { // up to 10 steps: click, type, check ...
@@ -878,7 +939,7 @@ async function think(text, opts = {}) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system: systemPrompt(cfg),
-      tools,
+      tools: selectedTools,
       messages,
     });
     if (response.stop_reason === 'refusal') return lang(cfg) === 'de' ? 'Nö, das mach ich nicht.' : "Nope, I won't do that.";
@@ -892,6 +953,7 @@ async function think(text, opts = {}) {
     const results = [];
     if (calls.some(c => !QUICK_TOOLS.has(c.name))) send('state:working');
     for (const call of calls) {
+      if (!selectedTools.some(tool => tool.name === call.name)) return t('tangled');
       if (call.name === 'web_search') return remember(text, await webSearch(String(call.input?.question || text), cfg));
       results.push({ type: 'tool_result', tool_use_id: call.id, content: await runTool(call.name, call.input || {}) });
     }
@@ -991,11 +1053,17 @@ ipcMain.on('dragging', (_e, on) => { dragging = !!on; });
 ipcMain.on('menu', () => {
   const cmd = c => () => send(c);
   const m = t('menu');
+  const german = lang(loadConfig()) === 'de';
   Menu.buildFromTemplate([
     { label: m.open, click: () => openApp() },
     { type: 'separator' },
     { label: m.listen, click: listen },
     { label: m.look, click: () => { if (!busy) { busy = true; send('state:thinking'); think(m.lookAsk).then(speak, e => speak(errorLine(e))); } } },
+    { label: german ? 'Lila Zeiger testen' : 'Preview purple pointer', click: () => {
+      const { x, y, width, height } = screen.getPrimaryDisplay().workArea;
+      const center = { x: x + Math.floor(width / 2), y: y + Math.floor(height / 2) };
+      showPointer(center, german ? 'Hier!' : 'Here!', 4500).catch(console.error);
+    } },
     { label: m.mode, submenu: [
       { label: m.frech, click: cmd('mode:frech') },
       { label: m.chill, click: cmd('mode:chill') },

@@ -82,3 +82,23 @@ test('F16-A1 accessibility scan has no violations', async ({ page }) => {
   const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.flatMap(v => v.nodes.map(n => `${v.id} @ ${n.target.join(' ')}: ${(n.any[0] || n.all[0] || {}).message || v.help}`))).toEqual([]);
 });
+
+test('purple pointer keeps the label on screen and renders the target as text', async ({ page }) => {
+  await page.route('**/pointer.html*', route => route.fulfill({
+    path: require('node:path').join(__dirname, '..', 'pointer.html'), contentType: 'text/html',
+  }));
+  await page.setViewportSize({ width: 440, height: 144 });
+  const target = '<b>Search</b> ' + 'field '.repeat(20);
+  for (const [x, y] of [[0, 0], [439, 143], [0, 143], [439, 0], [220, 72]]) {
+    await page.goto('/pointer.html?' + new URLSearchParams({ x, y, target }));
+    const tip = await page.locator('#tip').boundingBox();
+    expect([tip.x, tip.y]).toEqual([x, y]);
+    const label = page.locator('#label');
+    expect(await label.textContent()).toBe('Zentex · ' + target);
+    const box = await label.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(440);
+    expect(box.y + box.height).toBeLessThanOrEqual(144);
+  }
+});
