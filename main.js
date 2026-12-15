@@ -1,6 +1,7 @@
 // Desktop wrapper: a transparent always-on-top window with the mascot, plus its "brain":
 // "Hey Zentex" / F8 / click -> recording -> Whisper -> Groq or Claude (with desktop tools) -> spoken reply.
-const { app, BrowserWindow, ipcMain, Menu, screen, globalShortcut, shell, desktopCapturer, powerMonitor } = require('electron');
+const { developmentRequest, startDevelopment } = require('./development');
+const { app, dialog, BrowserWindow, ipcMain, Menu, screen, globalShortcut, shell, desktopCapturer, powerMonitor } = require('electron');
 const { spawn, execFile, exec } = require('child_process');
 const http = require('http');
 const readline = require('readline');
@@ -8,7 +9,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const Anthropic = require('@anthropic-ai/sdk');
-const { pointerPosition, claudeBrief, projectName, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
+const { pointerPosition, addClaudeHooks, mcpReply, parseWake, parseMood, isWebUrl, exeName, findApp, isGameHelp, pickBrain, pickVision, bestGeminiModel, isRiskyClick, lang } = require('./logic');
 
 // Everything Zentex says or shows by himself, in English (default) and German. t('key', ...args) picks the app language.
 const TXT = {
@@ -236,7 +237,11 @@ async function answer(text, opts = {}) {
   send('state:thinking');
   send('heard:' + text);
   let reply, error = false;
-  try { reply = await think(text); } catch (e) { reply = errorLine(e); error = true; }
+  try {
+    const task = developmentRequest(text);
+    if (task !== null) return await handleDevelopment(task);
+    reply = await think(text);
+  } catch (e) { reply = errorLine(e); error = true; }
   speak(reply, { error });
 }
 
@@ -634,7 +639,7 @@ function setOutfit(parts) {
 }
 
 // Tools that take a moment get the laptop animation.
-const QUICK_TOOLS = new Set(['remember', 'forget', 'dance', 'set_outfit', 'send_discord_message', 'start_game', 'claude_code']);
+const QUICK_TOOLS = new Set(['remember', 'forget', 'dance', 'set_outfit', 'send_discord_message', 'start_game']);
 
 // Long-term memory: memory.json next to the exe, a plain list of facts the user can also edit.
 const memoryPath = path.join(baseDir, 'memory.json');
@@ -744,18 +749,16 @@ async function runTool(name, input) {
       const o = setOutfit(input);
       return 'Du trägst jetzt: ' + Object.entries(o).map(([k, v]) => `${k}=${v}`).join(', ');
     }
-    case 'claude_code':
-      return startClaude(String(input.task || ''), String(input.project || ''));
     default:
       return 'Unbekanntes Tool.';
   }
 }
 
-// ---------- Claude Code: Zentex is its MCP server (say, ask), hears when it is done (hooks), and gives it jobs (claude_code) ----------
+// ---------- Claude Code: Zentex is its MCP server (say, ask), hears when it is done (hooks) ----------
 // Claude Code calls http://127.0.0.1:7865/mcp, its hooks post to /hook. Settings → Claude Code → "Connect" sets both up.
 const CLAUDE_PORT = +process.env.BUDDY_CLAUDE_PORT || 7865; // tests use another port, next to a running Zentex
 const CLAUDE_URL = `http://127.0.0.1:${CLAUDE_PORT}`;
-const claudeJobs = new Set(); // project folders Zentex's own Claude runs are working in
+const developmentJobs = new Set(); // active development folders, also used to suppress duplicate Claude hooks
 const folderKey = p => path.resolve(String(p || '')).toLowerCase(); // Windows paths ignore case
 let pendingAsk = null;
 
@@ -783,39 +786,51 @@ function callClaudeTool(name, args) {
   return 'Zentex is saying it.';
 }
 
-// "Build me an app ...": headless Claude Code in Documents\Zentex Projects\<project>; when it ends, Zentex tells the result.
-function startClaude(task, project) {
-  const name = projectName(project);
-  if (!task.trim() || !name) return 'Aufgabe oder Projektname fehlt.';
-  const cwd = path.join(process.env.BUDDY_PROJECTS_DIR || path.join(app.getPath('documents'), 'Zentex Projects'), name);
-  if (claudeJobs.has(folderKey(cwd))) return `Claude Code arbeitet noch an "${name}". Sag, dass du Bescheid sagst, wenn es fertig ist.`;
-  const again = fs.existsSync(cwd);
-  fs.mkdirSync(cwd, { recursive: true });
-  // The task goes in through stdin, never into the command line (the shell finds claude.cmd; this command is fixed text).
-  // acceptEdits: Claude may write files in the project folder; commands and anything else it would have to ask for are refused.
-  const me = spawn('claude -p --output-format json --permission-mode acceptEdits --allowedTools mcp__zentex' + (again ? ' --continue' : ''),
-    { cwd, shell: true, windowsHide: true });
-  claudeJobs.add(folderKey(cwd));
-  let out = '', err = '';
-  me.stdout.on('data', d => { out += d; });
-  me.stderr.on('data', d => { err += d; });
-  me.stdin.on('error', () => { });
-  me.stdin.end(claudeBrief(task, { again, language: lang(loadConfig()), user: loadConfig().name || undefined }));
-  me.on('close', code => {
-    claudeJobs.delete(folderKey(cwd));
-    let r = {};
-    try { r = JSON.parse(out); } catch { }
-    const failed = code !== 0 || !!r.is_error || !r.result;
-    if (!failed && !process.env.BUDDY_TEST) shell.openPath(cwd); // show what Claude built
-    const report = String(r.result || err || 'exit code ' + code).trim().slice(0, 1500);
-    announce(t('claudeReport', userName(loadConfig()), name, report, failed), t(failed ? 'claudeFailed' : 'claudeDone', name));
+async function handleDevelopment(task) {
+  const cfg = loadConfig();
+  const de = lang(cfg) === 'de';
+  const name = cfg.devProvider === 'codex' ? 'Codex' : 'Claude Code';
+  const messages = de ? {
+    setup: 'Wähle in den Einstellungen einen Projektordner und nenne einen Auftrag.',
+    cancelled: 'Auftrag abgebrochen.', started: 'Auftrag gestartet.', busy: 'Ein Entwicklungsauftrag läuft bereits.',
+    missing: 'Start fehlgeschlagen. Prüfe die CLI-Installation und starte Zentex neu.',
+    input: 'Eingabe nötig. Prüfe Anmeldung und Freigaben im Terminal im Projektordner.',
+    failed: 'Auftrag fehlgeschlagen.', review: 'Ergebnis unklar. Bitte prüfe das Projekt.',
+    done: 'Als erledigt gemeldet.',
+  } : {
+    setup: 'Choose a project folder in settings and specify a task.',
+    cancelled: 'Task cancelled.', started: 'Task started.', busy: 'A development task is already running.',
+    missing: 'Could not start. Check the CLI installation and restart Zentex.',
+    input: 'Input needed. Check login and permissions in a terminal in the project folder.',
+    failed: 'Task failed.', review: 'Unclear result. Please check the project.', done: 'Reported complete.',
+  };
+  const report = ({ status, detail }) => speak(name + ' — ' + messages[status] + (detail ? ' ' + detail : ''),
+    { error: ['missing', 'failed', 'review'].includes(status) });
+  if (developmentJobs.size) return report({ status: 'busy' });
+  let key;
+  const job = await startDevelopment(cfg, task, async ({ cwd }) => {
+    key = folderKey(cwd);
+    const choice = await dialog.showMessageBox({
+      type: 'question', title: 'Zentex', message: de ? name + ' starten?' : 'Start ' + name + '?',
+      detail: cwd + '\n\n' + task,
+      buttons: de ? ['Abbrechen', 'Starten'] : ['Cancel', 'Start'], defaultId: 0, cancelId: 0,
+    });
+    return choice.response === 1;
   });
-  return `Claude Code arbeitet jetzt an "${name}" (Ordner Dokumente\\Zentex Projects\\${name}). Sag kurz, dass Claude dran ist und du Bescheid sagst, wenn es fertig ist.`;
+  if (job.status === 'started') {
+    developmentJobs.add(key);
+    job.result.catch(() => ({ status: 'failed' })).then(async result => {
+      developmentJobs.delete(key);
+      await whenFree();
+      report(result);
+    });
+  }
+  return report(job);
 }
 
 // Hooks from Claude Code sessions the user runs: "done" (Stop) and "needs your permission" (Notification).
 function onClaudeHook(h) {
-  if (claudeJobs.has(folderKey(h.cwd))) return; // Zentex's own runs report when they end (startClaude)
+  if (developmentJobs.has(folderKey(h.cwd))) return; // Zentex's own runs report when they end (handleDevelopment)
   const where = path.basename(String(h.cwd || '')) || 'Claude Code';
   if (h.hook_event_name === 'Stop') {
     announce(t('claudeReport', userName(loadConfig()), where, String(h.last_assistant_message || '').slice(0, 1500), false), t('claudeDone', where));
@@ -1087,7 +1102,7 @@ const VOICE_PRESETS = [
   { id: '5f4c229ad7c54c55a6fd8f1243cfb0ce', name: 'verity (hell, verspielt)' },
 ];
 // Only these keys can be written from the settings window.
-const SETTING_KEYS = ['language', 'name', 'notes', 'groqKey', 'geminiKey', 'brain', 'apiKey', 'fishKey', 'fishVoice', 'fishModel',
+const SETTING_KEYS = ['devProvider', 'devFolder', 'language', 'name', 'notes', 'groqKey', 'geminiKey', 'brain', 'apiKey', 'fishKey', 'fishVoice', 'fishModel',
   'wakeWord', 'proactive', 'walk', 'autostart', 'deathRoasts', 'computerControl', 'outfit', 'ollamaModel'];
 // ---------- main window (home: chat with Zentex, connections, activity) ----------
 function openApp() {
@@ -1131,6 +1146,11 @@ function openSettings(welcome = false) {
   });
   settingsWin.loadFile('settings.html', welcome ? { query: { welcome: '1' } } : {});
 }
+ipcMain.handle('settings:folder', async event => {
+  if (!settingsWin || event.sender !== settingsWin.webContents) return null;
+  const choice = await dialog.showOpenDialog(settingsWin, { properties: ['openDirectory'] });
+  return choice.canceled ? null : choice.filePaths[0];
+});
 ipcMain.handle('settings:get', () => ({ config: loadConfig(), memory: loadMemory(), outfits: OUTFITS, voices: VOICE_PRESETS, mode }));
 ipcMain.handle('settings:save', (_e, { config, memory, newMode }) => {
   const cfg = loadConfig();

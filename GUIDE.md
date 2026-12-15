@@ -113,23 +113,23 @@ Ollama needs no key and has no limit, but it is slower (about 10 seconds per ans
 
 ---
 
-## 6. Claude Code
+## 6. Development tasks on Windows
 
-Zentex can hand coding jobs to [Claude Code](https://claude.com/claude-code) and tell you when Claude is done.
+1. For **Codex**, install Node.js LTS and Git for Windows. Open Command Prompt, run `npm install -g @openai/codex`, then `codex login` and sign in with ChatGPT in the browser. Use an account with Codex access. No OpenAI API key is required. Run `codex` in your project to finish the [official Windows setup](https://developers.openai.com/codex/windows/), including any sandbox or trust prompts. Restart Zentex after installation so it sees the updated PATH.
+2. Alternatively, install **Claude Code** and run `claude` in your project to sign in and complete setup.
+3. In Zentex settings under **Brain → Development tasks**, choose the provider, choose the project folder and save. This selection is separate from the chat model. Claude Code remains the default. Choose a trusted project, ideally a Git repository.
+4. Type **Dev: run the tests** or say **Zentex, lass Codex die Tests starten**. Typed commands work without a chat key. The selected provider applies even if you mention another provider. Review the provider, full path and task in the confirmation dialog. Cancel if any of them is wrong.
+5. Keep Zentex open for the result. It reports the CLI’s assessment in chat and by voice. A completed process alone does not count as successful tests. If the result is unclear, inspect the project and run the CLI interactively in that folder.
 
-**Setup:** install Claude Code and log in once (run `claude` in a terminal). Then in Zentex's settings under **Brain → Claude Code** click **Connect** and restart Claude Code.
+Zentex passes the task on standard input to `codex exec --json -` or `claude -p --output-format json`. These noninteractive jobs use the CLI’s permissions and sandbox configuration. A working directory alone does not restrict file access. Review your permissions before starting. The CLI may send code and prompts to its provider. If input or approval is required, handle it in the official CLI. A new Zentex request starts a separate job.
 
-| you say | Zentex does |
-|---|---|
-| "Build me an app that tracks my Valorant games" | Claude Code builds it in `Documents\Zentex Projects\<name>` in the background; when it is done, Zentex tells you and opens the folder |
-| "Make the buttons in the Valorant app purple" | Claude continues in the same project |
+**Optional Claude Code voice integration:** choose Claude Code, click **Connect** and restart Claude Code.
 
 **While you use Claude Code yourself** (after **Connect**):
 - when Claude finishes, Zentex tells you what it did
 - when Claude needs your permission, Zentex says so
 - Claude can talk to you through Zentex (`say`) and ask you something out loud and hear your answer (`ask`)
 
-**Safety:** jobs Zentex starts may only write files in their project folder. Anything else (running commands, installing) is refused; for that, open the folder in Claude Code yourself. Zentex is only reachable from your own PC (`127.0.0.1:7865`), web pages cannot call him.
 
 **What Connect changes:** it runs `claude mcp add --transport http --scope user zentex http://127.0.0.1:7865/mcp` and adds two hooks (Stop, Notification) to `%USERPROFILE%\.claude\settings.json`; everything else in that file stays. While Zentex is not running, Claude Code may show a short hook error; that is harmless.
 

@@ -1,4 +1,4 @@
-// Claude Code bridge: Zentex as MCP server, the "Claude is done" hook, the claude_code job and Settings → Connect.
+// Claude Code bridge: Zentex as MCP server, the "Claude is done" hook, blocked model-initiated jobs and Settings → Connect.
 // A fake claude CLI (fixtures/claude) stands in for the real one; config, home and projects live in a temp folder.
 const { test, expect, _electron: electron } = require('@playwright/test');
 const path = require('path');
@@ -9,13 +9,12 @@ const PORT = 7866;
 const url = p => `http://127.0.0.1:${PORT}${p}`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zentex-claude-'));
 const log = path.join(tmp, 'claude.log');
-const projects = path.join(tmp, 'projects');
 let app, win;
 
 test.beforeAll(async () => {
   app = await electron.launch({ args: [path.join(__dirname, '..')], env: {
     ...process.env, BUDDY_TEST: '1', BUDDY_USER_DATA: path.join(tmp, 'data'), BUDDY_CONFIG_DIR: tmp, BUDDY_CLAUDE_PORT: String(PORT),
-    BUDDY_PROJECTS_DIR: projects, HOME: tmp, USERPROFILE: tmp, FAKE_CLAUDE_LOG: log,
+    HOME: tmp, USERPROFILE: tmp, FAKE_CLAUDE_LOG: log,
     PATH: path.join(__dirname, 'fixtures', 'claude') + path.delimiter + process.env.PATH,
   } });
   win = await app.firstWindow();
@@ -50,17 +49,10 @@ test('CC-E3 Stop hook: Zentex says Claude is done (plain line without a brain)',
   await expect(bubble()).toHaveText('Claude Code is done with "my-shop".', { timeout: 15000 });
 });
 
-test('CC-E4 claude_code: job runs in its project folder with the task on stdin, then Zentex reports', async () => {
-  const first = await app.evaluate((_e, a) => global.__buddyRunTool('claude_code', a), { task: 'Make a todo app; rm -rf /', project: '../todo' });
-  expect(first).toContain('"todo"');
-  const again = await app.evaluate((_e, a) => global.__buddyRunTool('claude_code', a), { task: 'x', project: 'todo' });
-  expect(again).toContain('noch'); // still busy with that project
-  await expect(bubble()).toHaveText('Claude Code is done with "todo".', { timeout: 20000 });
-  const sent = fs.readFileSync(path.join(projects, 'todo', 'task.txt'), 'utf8');
-  expect(sent).toContain('<task>\nMake a todo app; rm -rf /\n</task>'); // the task, wrapped in Zentex's brief
-  expect(sent).toContain('cannot run shell commands');
-  const run = fs.readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse).find(l => l.args[0] === '-p');
-  expect(run.args).toEqual(['-p', '--output-format', 'json', '--permission-mode', 'acceptEdits', '--allowedTools', 'mcp__zentex']);
+test('CC-E4 a model tool call cannot start a background development task', async () => {
+  const result = await app.evaluate(() => global.__buddyRunTool('claude_code', { task: 'run tests' }));
+  expect(result).toBe('Unbekanntes Tool.');
+  expect(fs.existsSync(log)).toBe(false);
 });
 
 test('CC-E5 Settings → Connect: adds the MCP server and the hooks, keeps the rest of settings.json', async () => {

@@ -102,3 +102,27 @@ test('purple pointer keeps the label on screen and renders the target as text', 
     expect(box.y + box.height).toBeLessThanOrEqual(144);
   }
 });
+
+test('settings select Codex, show ChatGPT login instructions and save the chosen folder', async ({ page }) => {
+  for (const file of ['settings.html', 'tokens.css']) {
+    await page.route('**/' + file, route => route.fulfill({ path: require('node:path').join(__dirname, '..', file) }));
+  }
+  await page.addInitScript(() => {
+    window.settingsApi = {
+      get: async () => ({ config: { name: 'Test' }, outfits: { hat: [], glasses: [], body: [] }, memory: [], voices: [] }),
+      folder: async () => 'C:/Projects/My App',
+      save: async data => { window.saved = data.config; },
+    };
+  });
+  await page.goto('/settings.html');
+  await expect(page.locator('#connectClaude')).toBeVisible();
+  await page.selectOption('#devProvider', 'codex');
+  await expect(page.locator('#connectClaude')).toBeHidden();
+  await expect(page.locator('#codexSetup')).toContainText('ChatGPT');
+  await page.selectOption('#language', 'de');
+  await expect(page.locator('#codexSetup')).toContainText('kein API-Key');
+  await page.click('#pickFolder');
+  await expect(page.locator('#devFolder')).toHaveText('C:/Projects/My App');
+  await page.click('#save');
+  expect(await page.evaluate(() => window.saved)).toMatchObject({ devProvider: 'codex', devFolder: 'C:/Projects/My App' });
+});
