@@ -1,4 +1,4 @@
-# Push a tag like v1.2.0 -> builds Zentex-Setup.exe and Zentex.exe on Windows and publishes them as a GitHub release (auto-update reads latest.yml from it).
+# Push a tag like v1.2.0 -> builds Zentex-Setup.exe and Zentex.exe on Windows and stages them in a draft for verification before publishing (auto-update reads latest.yml from it).
 name: release
 on:
   push:
@@ -14,10 +14,11 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: node --test
-      # create the release first: otherwise the installer and the portable exe race and make two releases
-      - run: gh release create ${{ github.ref_name }} --title "Zentex ${{ github.ref_name }}" --notes "Download Zentex-Setup.exe."
+      - run: node e2e/development-smoke.js
+      - run: npx electron-builder --win --publish never
+      - name: Stage the complete Windows update for review
+        run: |
+          gh release create "$env:RELEASE_TAG" --verify-tag --draft --title "Zentex $env:RELEASE_TAG" --notes "Download Zentex-Setup.exe." dist/Zentex-Setup.exe dist/Zentex-Setup.exe.blockmap dist/Zentex.exe dist/latest.yml
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - run: npx electron-builder --win --publish always
-        env:
+          RELEASE_TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
