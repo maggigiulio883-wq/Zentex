@@ -1173,7 +1173,7 @@ ipcMain.on('dragging', (_e, on) => { dragging = !!on; });
 let mascotMenu;
 ipcMain.on('menu', async event => {
   if (!alive() || event.sender !== win.webContents) return;
-  if (mascotMenu) { mascotMenu.close(); return; }
+  if (mascotMenu) { mascotMenu.dismiss(); return; }
 
   const language = lang(loadConfig());
   const m = TXT[language].menu;
@@ -1225,15 +1225,23 @@ ipcMain.on('menu', async event => {
     skipTaskbar: true, resizable: false, movable: false, hasShadow: true,
     webPreferences: { preload: path.join(__dirname, 'menu-preload.js'), sandbox: true, contextIsolation: true },
   });
-  mascotMenu = popup;
+  let dismissing = false;
+  function dismiss(action) {
+    if (dismissing || popup.isDestroyed()) return;
+    dismissing = true;
+    setImmediate(() => {
+      if (!popup.isDestroyed()) popup.destroy();
+      action?.();
+    });
+  }
+  mascotMenu = { dismiss };
   popup.setAlwaysOnTop(true, 'screen-saver');
-  popup.once('blur', () => popup.close());
+  popup.once('blur', () => dismiss());
   popup.once('closed', () => { mascotMenu = null; });
   popup.webContents.on('ipc-message', (_event, channel, id) => {
     if (channel !== 'mascot-menu:select' || popup.isDestroyed()) return;
     if (id !== null && !groups.some(group => group.includes(id))) return;
-    popup.close();
-    if (id !== null) actions[id]();
+    dismiss(id === null ? undefined : actions[id]);
   });
   popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   popup.webContents.on('will-navigate', e => e.preventDefault());
@@ -1241,9 +1249,9 @@ ipcMain.on('menu', async event => {
     await popup.loadFile('mascot-menu.html', { query: {
       data: JSON.stringify({ language, mode, labels, groups, appearance: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' }),
     } });
-    if (!popup.isDestroyed()) popup.show();
+    if (!dismissing && !popup.isDestroyed()) popup.show();
   } catch (error) {
-    if (!popup.isDestroyed()) { popup.close(); console.error('Zentex menu:', error); }
+    if (!popup.isDestroyed()) { dismiss(); console.error('Zentex menu:', error); }
   }
 });
 
