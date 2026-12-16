@@ -50,7 +50,10 @@ async function smoke() {
     await expect(menu.locator('#panel')).toHaveCSS('background-color', 'rgb(252, 250, 255)');
     await expect(menu.getByRole('button', { name: 'Frech' })).toHaveAttribute('aria-pressed', 'true');
     const closed = menu.waitForEvent('close');
-    await menu.keyboard.press('Escape');
+    // Escape closes the BrowserWindow on keydown. Sending a keyup to the destroyed CDP target fails.
+    await menu.evaluate(() => setTimeout(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    }, 20));
     await closed;
     await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark'; });
     opened = app.waitForEvent('window');
@@ -58,7 +61,8 @@ async function smoke() {
     const darkMenu = await opened;
     await expect(darkMenu.locator('#panel')).toHaveCSS('background-color', 'rgb(25, 21, 32)');
     opened = app.waitForEvent('window');
-    await darkMenu.getByRole('button', { name: 'Zentex öffnen' }).click();
+    const openButton = darkMenu.getByRole('button', { name: 'Zentex öffnen' });
+    await openButton.evaluate(button => setTimeout(() => button.click(), 20));
     const chat = await opened;
 
     await chat.locator('#text').fill('Zentex, zeig mir Schritt für Schritt, wie ich den Play-Test in Roblox Studio starte.');
