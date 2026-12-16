@@ -2,7 +2,7 @@
 // "Hey Zentex" / F8 / click -> recording -> Whisper -> Groq or Claude (with desktop tools) -> spoken reply.
 const { createGuide, guideRequest, guideCommand, readStep } = require('./guide');
 const { developmentRequest, startDevelopment } = require('./development');
-const { app, dialog, BrowserWindow, ipcMain, screen, globalShortcut, shell, desktopCapturer, powerMonitor } = require('electron');
+const { app, dialog, BrowserWindow, ipcMain, nativeTheme, screen, globalShortcut, shell, desktopCapturer, powerMonitor } = require('electron');
 const { spawn, execFile, exec } = require('child_process');
 const http = require('http');
 const readline = require('readline');
@@ -1239,7 +1239,7 @@ ipcMain.on('menu', async event => {
   popup.webContents.on('will-navigate', e => e.preventDefault());
   try {
     await popup.loadFile('mascot-menu.html', { query: {
-      data: JSON.stringify({ language, mode, labels, groups }),
+      data: JSON.stringify({ language, mode, labels, groups, appearance: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' }),
     } });
     if (!popup.isDestroyed()) popup.show();
   } catch (error) {

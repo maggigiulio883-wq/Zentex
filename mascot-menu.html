@@ -93,6 +93,9 @@
   document.querySelector('.brand').append(icon('brand', 'brand-icon'));
   if (data) {
     document.documentElement.lang = data.language;
+    if (data.appearance === 'light' || data.appearance === 'dark') {
+      document.documentElement.style.colorScheme = data.appearance;
+    }
     for (const group of data.groups) {
       const section = document.createElement('section');
       const modes = group.includes('frech');

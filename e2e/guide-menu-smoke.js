@@ -25,7 +25,7 @@ async function smoke() {
       global.requests = 0;
       desktopCapturer.getSources = async () => {
         global.captures++;
-        const thumbnail = nativeImage.createFromBuffer(Buffer.alloc(16, 255), { width: 2, height: 2 });
+        const thumbnail = nativeImage.createFromBitmap(Buffer.alloc(16, 255), { width: 2, height: 2 });
         return [{ display_id: String(screen.getPrimaryDisplay().id), thumbnail }];
       };
       global.fetch = async (url, opts) => {
@@ -49,10 +49,16 @@ async function smoke() {
     const menu = await opened;
     await expect(menu.locator('#panel')).toHaveCSS('background-color', 'rgb(252, 250, 255)');
     await expect(menu.getByRole('button', { name: 'Frech' })).toHaveAttribute('aria-pressed', 'true');
+    const closed = menu.waitForEvent('close');
+    await menu.keyboard.press('Escape');
+    await closed;
     await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark'; });
-    await expect(menu.locator('#panel')).toHaveCSS('background-color', 'rgb(25, 21, 32)');
     opened = app.waitForEvent('window');
-    await menu.getByRole('button', { name: 'Zentex öffnen' }).click();
+    await mascot.locator('#buddy').click({ button: 'right' });
+    const darkMenu = await opened;
+    await expect(darkMenu.locator('#panel')).toHaveCSS('background-color', 'rgb(25, 21, 32)');
+    opened = app.waitForEvent('window');
+    await darkMenu.getByRole('button', { name: 'Zentex öffnen' }).click();
     const chat = await opened;
 
     await chat.locator('#text').fill('Zentex, zeig mir Schritt für Schritt, wie ich den Play-Test in Roblox Studio starte.');
