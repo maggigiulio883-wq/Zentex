@@ -23,15 +23,23 @@ async function smoke() {
       nativeTheme.themeSource = 'light';
       global.captures = 0;
       global.requests = 0;
+      global.snippetRequests = [];
+      const width = 240, height = 160;
+      const thumbnail = nativeImage.createFromBitmap(Buffer.alloc(width * height * 4, 255), { width, height });
       desktopCapturer.getSources = async () => {
         global.captures++;
-        const thumbnail = nativeImage.createFromBitmap(Buffer.alloc(16, 255), { width: 2, height: 2 });
         return [{ display_id: String(screen.getPrimaryDisplay().id), thumbnail }];
       };
       global.fetch = async (url, opts) => {
         if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) throw new Error('Unexpected request');
         const { messages } = JSON.parse(opts.body);
         assertFixture(messages);
+        if (messages[0].content.includes('a selected screenshot region')) {
+          const [question, image] = messages[1].content;
+          const size = nativeImage.createFromDataURL(image.image_url.url).getSize();
+          global.snippetRequests.push({ question: question.text, size });
+          return Response.json({ choices: [{ message: { content: 'BugSnap-Testantwort.' } }] });
+        }
         ++global.requests;
         const step = global.requests === 1
           ? { kind: 'step', confidence: 'high', target: 'Play', instruction: 'Klicke auf Play.', box_2d: [10, 10, 100, 100] }
@@ -85,6 +93,50 @@ async function smoke() {
     assert.ok(pointer.isClosed());
     await chat.getByRole('button', { name: 'Abbrechen' }).click();
     await expect(chat.locator('#guidePanel')).toBeHidden();
+    async function openBugSnap() {
+      const menuOpened = app.waitForEvent('window');
+      await mascot.locator('#buddy').click({ button: 'right' });
+      const contextMenu = await menuOpened;
+      const snippetOpened = app.waitForEvent('window');
+      const action = contextMenu.getByRole('button', { name: 'BugSnap · Ausschnitt erklären' });
+      await action.evaluate(button => setTimeout(() => button.click(), 20));
+      const snippet = await snippetOpened;
+      await snippet.waitForFunction(() => document.getElementById('preview')?.naturalWidth === 240);
+      return snippet;
+    }
+
+    const cancelled = await openBugSnap();
+    const cancelledClosed = cancelled.waitForEvent('close');
+    await cancelled.evaluate(() => setTimeout(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    }, 20));
+    await cancelledClosed;
+    assert.deepEqual(await app.evaluate(() => global.snippetRequests), []);
+
+    const snippet = await openBugSnap();
+    const viewport = await snippet.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const x = Math.floor(viewport.width * .55);
+    const y = Math.floor(viewport.height * .45);
+    const right = Math.floor(viewport.width * .8);
+    const bottom = Math.floor(viewport.height * .75);
+    await snippet.mouse.move(x, y);
+    await snippet.mouse.down();
+    await snippet.mouse.move(right, bottom, { steps: 4 });
+    await snippet.mouse.up();
+    const submit = snippet.getByRole('button', { name: 'Ausschnitt an Gemini senden' });
+    await expect(submit).toBeEnabled();
+    assert.deepEqual(await app.evaluate(() => global.snippetRequests), []);
+    await snippet.getByRole('textbox').fill('Was stimmt hier nicht?');
+    await submit.evaluate(button => setTimeout(() => button.click(), 20));
+    await expect(chat.locator('#log')).toContainText('BugSnap-Testantwort.');
+    assert.deepEqual(await app.evaluate(() => global.snippetRequests), [{
+      question: 'Was stimmt hier nicht?',
+      size: {
+        width: Math.floor(right / viewport.width * 240) - Math.ceil(x / viewport.width * 240),
+        height: Math.floor(bottom / viewport.height * 160) - Math.ceil(y / viewport.height * 160),
+      },
+    }]);
+    console.log('Windows Electron passed: BugSnap context menu, cancel without sending, confirmed crop and chat reply');
     console.log('Windows Electron passed: right-click, light/dark, active mode, menu action, walkthrough consent, pointer, next, uncertain target, cancel');
   } finally {
     await app?.close();
