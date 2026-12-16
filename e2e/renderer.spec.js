@@ -126,3 +126,106 @@ test('settings select Codex, show ChatGPT login instructions and save the chosen
   await page.click('#save');
   expect(await page.evaluate(() => window.saved)).toMatchObject({ devProvider: 'codex', devFolder: 'C:/Projects/My App' });
 });
+
+test('Zentex menu fits near the pointer, shows the active mode and handles keyboard selection', async ({ page }) => {
+  const groups = [
+    ['open'], ['listen', 'look', 'pointer'], ['frech', 'chill', 'suess'],
+    ['whack', 'dance', 'sleep', 'forget'], ['settings', 'quit'],
+  ];
+  const labels = {
+    open: 'Zentex öffnen', listen: 'Zuhören', look: 'Was siehst du?', pointer: 'Lila Zeiger testen',
+    mode: 'Modus', frech: 'Frech', chill: 'Chill', suess: 'Süß', whack: 'Whack-a-Zentex spielen',
+    dance: 'Tanzen', sleep: 'Schlafen', forget: 'Gespräch vergessen', settings: 'Einstellungen …', quit: 'Beenden',
+  };
+  await page.addInitScript(() => {
+    window.selections = [];
+    window.zentexMenu = { select: id => window.selections.push(id) };
+  });
+  for (const file of ['mascot-menu.html', 'tokens.css']) {
+    await page.route('**/' + file + '*', route => route.fulfill({ path: require('node:path').join(__dirname, '..', file) }));
+  }
+  await page.setViewportSize({ width: 290, height: 476 });
+  await page.goto('/mascot-menu.html?' + new URLSearchParams({ data: JSON.stringify({ language: 'de', mode: 'chill', labels, groups }) }));
+  await expect(page.getByRole('button', { name: labels.open })).toBeFocused();
+  await expect(page.getByRole('button', { name: labels.chill })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.locator('#panel').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+  await page.screenshot({ path: test.info().outputPath('zentex-menu-hell.png') });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('#panel')).toHaveCSS('background-color', 'rgb(25, 21, 32)');
+  await page.screenshot({ path: test.info().outputPath('zentex-menu-dunkel.png') });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: labels.suess }).click();
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.selections)).toEqual(['listen', 'suess', null]);
+});
+
+test('chat walkthrough offers consent, then next, recheck and cancel at the right time', async ({ page }) => {
+  const { createGuide, guideRequest, readStep } = require('../guide');
+  let inspections = 0;
+  let points = 0;
+  let release;
+  const guide = createGuide({
+    inspect: async () => {
+      if (++inspections === 2) throw Error('screen unavailable');
+      if (inspections === 3) await new Promise(resolve => { release = resolve; });
+      return readStep(JSON.stringify({
+        kind: 'step', confidence: 'high', target: 'Play', instruction: 'Klicke auf Play.',
+        box_2d: [10, 10, 20, 20],
+      }), { x: 0, y: 0, width: 100, height: 100 });
+    },
+    point: async () => { points++; return true; },
+    clear: () => {},
+    changed: state => page.evaluate(s => window.mockGuideState(s), state),
+    report: (kind, instruction) => page.evaluate(m => window.mockMessage(m), {
+      from: 'zentex', text: instruction || kind, at: Date.now(),
+    }),
+  });
+  await page.exposeFunction('submitWalkthrough', text => {
+    const goal = guideRequest(text);
+    if (goal) guide.start(goal);
+    return 'ok';
+  });
+  await page.exposeFunction('walkthroughControl', command => {
+    if (command === 'cancel') guide.cancel();
+    else guide.advance(command);
+  });
+  await page.addInitScript(() => {
+    window.zentex = {
+      status: async () => ({ language: 'de', connections: { gemini: true }, guideState: 'idle' }),
+      history: async () => [],
+      send: window.submitWalkthrough,
+      guide: window.walkthroughControl,
+      onGuide: fn => { window.mockGuideState = fn; },
+      onMessage: fn => { window.mockMessage = fn; },
+      onBusy: () => {}, onChanged: () => {},
+    };
+  });
+  for (const file of ['app.html', 'tokens.css', 'ui.css']) {
+    await page.route('**/' + file + '*', route => route.fulfill({ path: require('node:path').join(__dirname, '..', file) }));
+  }
+  await page.goto('/app.html');
+  await page.getByRole('button', { name: 'Zeig mir den Weg' }).click();
+  const box = page.getByRole('textbox');
+  await expect(box).toHaveValue(/^Zeig mir Schritt für Schritt/);
+  await box.fill('Zentex, zeig mir Schritt für Schritt, wie ich den Play-Test in Roblox Studio starte.');
+  await box.press('Enter');
+  const share = page.getByRole('button', { name: 'Bildschirm teilen und starten' });
+  await expect(share).toBeVisible();
+  expect(inspections).toBe(0);
+  await share.click();
+  const next = page.getByRole('button', { name: 'Weiter', exact: true });
+  await expect(next).toBeVisible();
+  await expect(page.getByRole('log')).toContainText('Klicke auf Play.');
+  expect([inspections, points]).toEqual([1, 1]);
+  await next.click();
+  await expect(page.getByRole('log')).toContainText('error');
+  await expect(next).toBeHidden();
+  await page.getByRole('button', { name: 'Erneut prüfen' }).click();
+  await expect(page.locator('#guideStatus')).toContainText('wird geprüft');
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(page.locator('#guidePanel')).toBeHidden();
+  release();
+  await expect(page.getByRole('button', { name: 'Zeig mir den Weg' })).toBeVisible();
+  expect([inspections, points]).toEqual([3, 1]);
+});

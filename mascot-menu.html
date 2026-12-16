@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Zentex</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    color-scheme: light dark;
+    --surface: light-dark(#fcfaff, #191520);
+    --group: light-dark(#efeaf7, #2d2439);
+    --text: light-dark(#221a2d, #f7effc);
+    --muted: light-dark(#62566d, #c0b0ce);
+    --accent: light-dark(#622db1, #c6a7ff);
+    --line: light-dark(#d5c9e2, #51445d);
+    --danger: light-dark(#a12643, #ffadbd);
+  }
+  body { margin: 0; font: 500 14px/1.35 "Segoe UI", system-ui, sans-serif; color: var(--text); user-select: none; }
+  main {
+    height: 100vh; padding: 8px; overflow: auto; scrollbar-width: thin;
+    background: var(--surface); scrollbar-color: var(--muted) var(--surface);
+    border: 1px solid var(--line); border-radius: 14px;
+  }
+  header { display: flex; align-items: center; gap: 8px; padding: 3px 8px 8px; font-size: 15px; font-weight: 700; }
+  .brand { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; background: var(--group); color: var(--accent); }
+  section + section { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+  button {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px;
+    padding: 3px 9px; border: 0; border-radius: 7px;
+    background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  button:hover, button:active { background: var(--group); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .icon, .arrow, .brand-icon { width: 16px; height: 16px; flex: none; }
+  .icon { margin-inline: 2px; color: var(--muted); }
+  .brand-icon { width: 15px; height: 15px; }
+  .primary { color: var(--accent); font-weight: 650; }
+  .primary .icon, .arrow { color: inherit; }
+  .arrow { margin-left: auto; }
+  .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 9px; background: var(--group); }
+  .mode-section h2 { margin: 0 0 3px; padding-left: 9px; font-size: 12px; color: var(--muted); }
+  .modes button { min-width: 0; justify-content: center; gap: 3px; padding-inline: 3px; font-size: 13px; overflow-wrap: anywhere; }
+  .modes button:hover, .modes [aria-pressed="true"] { background: var(--surface); }
+  .modes [aria-pressed="true"] { color: var(--accent); font-weight: 650; }
+  .modes .icon { width: 12px; height: 12px; margin: 0; color: inherit; }
+  .quit, .quit .icon { color: var(--danger); }
+  @media (forced-colors: active) {
+    .modes [aria-pressed="true"] { border: 1px solid Highlight; }
+  }
+</style>
+</head>
+<body>
+<main id="panel" aria-labelledby="title">
+  <header id="title"><span class="brand" aria-hidden="true"></span>Zentex</header>
+</main>
+<script>
+  const data = JSON.parse(new URLSearchParams(location.search).get('data') || 'null');
+  const paths = {
+    brand: 'M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10Z',
+    open: 'M3 10 12 3l9 7v11H3Z M9 21v-7h6v7',
+    listen: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0Z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M9 22h6',
+    look: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+    pointer: 'm4 3 15 10-7 1-3 7Z',
+    whack: 'M7 8h10a4 4 0 0 1 4 3l1 5a2 2 0 0 1-3 2l-3-3H8l-3 3a2 2 0 0 1-3-2l1-5a4 4 0 0 1 4-3Z M7 10v4 M5 12h4 M16 11h.01 M19 13h.01',
+    abort: 'M6 6h12v12H6Z',
+    dance: 'M9 17V6l11-3v11 M9 17c0 3-6 4-6 1s6-4 6-1Z M20 14c0 3-6 4-6 1s6-4 6-1Z',
+    sleep: 'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',
+    forget: 'M5 8h14 M9 8V5h6v3 M7 8l1 12h8l1-12 M10 11v6 M14 11v6',
+    settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2',
+    quit: 'M12 2v10 M6 6a9 9 0 1 0 12 0',
+    arrow: 'M4 12h15 M13 6l6 6-6 6',
+    check: 'm4 12 5 5L20 6',
+  };
+  const panel = document.getElementById('panel');
+  const select = id => window.zentexMenu?.select(id);
+  function icon(id, className = 'icon') {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', className);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', paths[id]);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.7');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.append(path);
+    return svg;
+  }
+  document.querySelector('.brand').append(icon('brand', 'brand-icon'));
+  if (data) {
+    document.documentElement.lang = data.language;
+    for (const group of data.groups) {
+      const section = document.createElement('section');
+      const modes = group.includes('frech');
+      let items = section;
+      if (modes) {
+        section.className = 'mode-section';
+        const title = document.createElement('h2');
+        title.textContent = data.labels.mode;
+        items = document.createElement('div');
+        items.className = 'modes';
+        section.append(title, items);
+      }
+      for (const id of group) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        if (modes) {
+          const active = id === data.mode;
+          button.setAttribute('aria-pressed', active);
+          if (active) button.append(icon('check'));
+        }
+        if (paths[id]) button.append(icon(id));
+        button.append(data.labels[id]);
+        if (id === 'open') { button.className = 'primary'; button.append(icon('arrow', 'arrow')); }
+        if (id === 'quit') button.className = 'quit';
+        button.addEventListener('click', () => select(id));
+        items.append(button);
+      }
+      panel.append(section);
+    }
+    const buttons = [...panel.querySelectorAll('button')];
+    buttons[0]?.focus({ preventScroll: true });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); select(null); return; }
+      const index = buttons.indexOf(document.activeElement);
+      const step = { ArrowDown: 1, ArrowUp: -1, ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!step || !buttons.length) return;
+      event.preventDefault();
+      buttons[(index + step + buttons.length) % buttons.length].focus();
+    });
+  }
+</script>
+</body>
+</html>

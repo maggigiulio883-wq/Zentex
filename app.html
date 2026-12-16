@@ -44,6 +44,13 @@
     .topbar, .scroll, .dock { padding-left:var(--space-3); padding-right:var(--space-3); }
   }
 </style>
+<style>
+  #guidePanel { margin-bottom: 8px; }
+  #guideStatus { margin: 4px 0 8px; color: var(--color-text-secondary); }
+  #guidePanel button { margin: 2px 2px 2px 0; height: auto; min-height: 32px; white-space: normal; }
+  #guidePrompt { margin-right: auto; height: auto; min-height: 26px; }
+  .composer .foot { flex-wrap: wrap; }
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -87,10 +94,19 @@
       <div class="dock">
         <div class="col">
           <div class="notice" id="noBrain" hidden><p data-t="noBrain"></p><button class="btn primary sm" id="noBrainBtn" data-t="openSettings"></button></div>
+          <div class="card" id="guidePanel" hidden>
+            <strong data-t="guideTitle"></strong>
+            <p id="guideStatus" role="status"></p>
+            <button type="button" class="btn primary sm" id="guideShare" data-t="guideShare"></button>
+            <button type="button" class="btn primary sm" id="guideNext" data-t="guideNext"></button>
+            <button type="button" class="btn secondary sm" id="guideCheck" data-t="guideCheck"></button>
+            <button type="button" class="btn ghost sm" id="guideCancel" data-t="guideCancel"></button>
+          </div>
           <form class="composer" id="form">
             <textarea id="text" rows="2" maxlength="1000" data-t-aria="inputLabel" data-t-ph="inputPh" aria-describedby="ptt"></textarea>
             <div class="foot">
               <button type="button" class="ptt" id="ptt"><svg class="i"><use href="#mic"/></svg><span data-t="ptt"></span></button>
+              <button type="button" class="ptt" id="guidePrompt" data-t="guideTitle"></button>
               <button type="submit" class="send" id="send" data-t-aria="send"><svg class="i"><use href="#send"/></svg></button>
             </div>
           </form>
@@ -131,6 +147,11 @@
 const $ = id => document.getElementById(id);
 const T = {
   en: {
+    guideTitle: 'Guide me', guideShare: 'Share screen and start', guideNext: 'Next', guideCheck: 'Check again', guideCancel: 'Cancel',
+    guideConsentText: 'For each requested check, Zentex sends one snapshot of your primary screen to Gemini.',
+    guideChecking: 'Checking the primary screen …', guideWaiting: 'Do the highlighted step yourself, then choose Next.',
+    guideUncertain: 'Bring the target into view and choose Check again.',
+    guidePrefix: 'Show me step by step how to ',
     home: 'Home', stream: 'Stream panel', soon: 'SOON', assistant: 'Assistant', activity: 'Activity', connections: 'Connections', settings: 'Settings', menu: 'Menu',
     logLabel: 'Conversation with Zentex', emptyTitle: 'Hi, I’m Zentex.', emptyText: 'Say “Hey Zentex”, click me on your desktop, or type below.',
     inputLabel: 'Message to Zentex', inputPh: 'Ask Zentex anything …', ptt: 'Talk instead', send: 'Send', spoken: 'spoken', you: 'You', zentex: 'Zentex',
@@ -143,6 +164,11 @@ const T = {
       ollama: ['Ollama', 'Thinking on this PC, no limit'], fish: ['Fish Audio', 'A nicer voice'], claude: ['Claude', 'Thinking (paid)'] },
   },
   de: {
+    guideTitle: 'Zeig mir den Weg', guideShare: 'Bildschirm teilen und starten', guideNext: 'Weiter', guideCheck: 'Erneut prüfen', guideCancel: 'Abbrechen',
+    guideConsentText: 'Zentex sendet pro angeforderter Prüfung ein Bild deines Hauptbildschirms an Gemini.',
+    guideChecking: 'Hauptbildschirm wird geprüft …', guideWaiting: 'Führe den markierten Schritt selbst aus und wähle dann „Weiter“.',
+    guideUncertain: 'Mach das Ziel sichtbar und wähle „Erneut prüfen“.',
+    guidePrefix: 'Zeig mir Schritt für Schritt, wie ich ',
     home: 'Start', stream: 'Stream-Panel', soon: 'BALD', assistant: 'Assistent', activity: 'Verlauf', connections: 'Verbindungen', settings: 'Einstellungen', menu: 'Menü',
     logLabel: 'Gespräch mit Zentex', emptyTitle: 'Hi, ich bin Zentex.', emptyText: 'Sag „Hey Zentex“, klick mich auf dem Desktop an oder schreib unten.',
     inputLabel: 'Nachricht an Zentex', inputPh: 'Frag Zentex irgendwas …', ptt: 'Lieber reden', send: 'Senden', spoken: 'gesprochen', you: 'Du', zentex: 'Zentex',
@@ -271,7 +297,44 @@ $('menuToggle').addEventListener('click', () => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('shell').classList.remove('nav-open'); $('menuToggle').setAttribute('aria-expanded', 'false'); } });
 
-async function refreshStatus() { status = await window.zentex.status(); L = T[status.language] || T.en; applyText(); renderStatus(); }
+let guideState = 'idle';
+function renderGuide(state = 'idle') {
+  const focused = document.activeElement;
+  const moveFocus = $('guidePanel').contains(focused);
+  if (state === 'consent' && guideState !== state && $('page-home').hidden) go('home');
+  guideState = state;
+  $('guidePanel').hidden = !state || state === 'idle';
+  $('guidePrompt').hidden = !$('guidePanel').hidden;
+  $('guideShare').hidden = state !== 'consent';
+  $('guideNext').hidden = state !== 'waiting';
+  $('guideCheck').hidden = !['waiting', 'uncertain'].includes(state);
+  $('guideStatus').textContent = ({
+    consent: L.guideConsentText, checking: L.guideChecking, waiting: L.guideWaiting, uncertain: L.guideUncertain,
+  })[state] || '';
+  if (moveFocus && (focused.hidden || state === 'idle')) {
+    const next = $('guidePanel').querySelector('button:not([hidden])');
+    (state !== 'idle' && next ? next : $('text')).focus();
+  }
+}
+for (const [id, command] of Object.entries({ guideShare: 'share', guideNext: 'next', guideCheck: 'check', guideCancel: 'cancel' })) {
+  $(id).onclick = () => window.zentex.guide(command);
+}
+$('guidePrompt').onclick = () => {
+  $('text').value = L.guidePrefix;
+  $('text').focus();
+};
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && guideState !== 'idle') window.zentex.guide('cancel');
+});
+window.zentex.onGuide?.(renderGuide);
+
+async function refreshStatus() {
+  status = await window.zentex.status();
+  L = T[status.language] || T.en;
+  applyText();
+  renderStatus();
+  renderGuide(status.guideState);
+}
 window.zentex.onMessage(addMessage);
 window.zentex.onBusy(setBusy);
 window.zentex.onChanged(refreshStatus);

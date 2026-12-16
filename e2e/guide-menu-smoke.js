@@ -1,0 +1,84 @@
+// Windows Electron smoke test. Screen images and Gemini responses are fixtures.
+const { _electron: electron, expect } = require('@playwright/test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+async function smoke() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zentex-guide-'));
+  let app;
+  try {
+    fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({
+      name: 'Test', language: 'de', geminiKey: 'fixture', geminiModel: 'fixture',
+      wakeWord: false, proactive: false, deathRoasts: false, walk: false,
+    }));
+    app = await electron.launch({
+      args: [path.resolve(__dirname, '..')],
+      env: { ...process.env, BUDDY_CONFIG_DIR: root, BUDDY_USER_DATA: path.join(root, 'ud'), BUDDY_TEST: '1' },
+    });
+    const mascot = await app.firstWindow();
+    await expect(mascot.locator('#buddy')).toBeVisible();
+    await app.evaluate(({ desktopCapturer, nativeImage, nativeTheme, screen }) => {
+      nativeTheme.themeSource = 'light';
+      global.captures = 0;
+      global.requests = 0;
+      desktopCapturer.getSources = async () => {
+        global.captures++;
+        const thumbnail = nativeImage.createFromBuffer(Buffer.alloc(16, 255), { width: 2, height: 2 });
+        return [{ display_id: String(screen.getPrimaryDisplay().id), thumbnail }];
+      };
+      global.fetch = async (url, opts) => {
+        if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) throw new Error('Unexpected request');
+        const { messages } = JSON.parse(opts.body);
+        assertFixture(messages);
+        ++global.requests;
+        const step = global.requests === 1
+          ? { kind: 'step', confidence: 'high', target: 'Play', instruction: 'Klicke auf Play.', box_2d: [10, 10, 100, 100] }
+          : { kind: 'uncertain' };
+        return Response.json({ choices: [{ message: { content: JSON.stringify(step) } }] });
+      };
+      function assertFixture(messages) {
+        if (!messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === 'image_url'))) {
+          throw new Error('Expected a screen image');
+        }
+      }
+    });
+    let opened = app.waitForEvent('window');
+    await mascot.locator('#buddy').click({ button: 'right' });
+    const menu = await opened;
+    await expect(menu.locator('#panel')).toHaveCSS('background-color', 'rgb(252, 250, 255)');
+    await expect(menu.getByRole('button', { name: 'Frech' })).toHaveAttribute('aria-pressed', 'true');
+    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark'; });
+    await expect(menu.locator('#panel')).toHaveCSS('background-color', 'rgb(25, 21, 32)');
+    opened = app.waitForEvent('window');
+    await menu.getByRole('button', { name: 'Zentex öffnen' }).click();
+    const chat = await opened;
+
+    await chat.locator('#text').fill('Zentex, zeig mir Schritt für Schritt, wie ich den Play-Test in Roblox Studio starte.');
+    await chat.locator('#text').press('Enter');
+    const share = chat.getByRole('button', { name: 'Bildschirm teilen und starten' });
+    await expect(share).toBeVisible();
+    assert.equal(await app.evaluate(() => global.captures), 0);
+    opened = app.waitForEvent('window');
+    await share.click();
+    const pointer = await opened;
+    await expect(pointer.locator('#label')).toHaveText('Zentex · Play');
+    const next = chat.getByRole('button', { name: 'Weiter', exact: true });
+    await expect(next).toBeVisible();
+    await expect(chat.locator('#log')).toContainText('Klicke auf Play.');
+    assert.equal(await app.evaluate(() => global.requests), 1);
+
+    await next.click();
+    await expect(chat.locator('#log')).toContainText('Ich erkenne den nächsten Schritt nicht sicher.');
+    assert.equal(await app.evaluate(() => global.requests), 2);
+    assert.ok(pointer.isClosed());
+    await chat.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(chat.locator('#guidePanel')).toBeHidden();
+    console.log('Windows Electron passed: right-click, light/dark, active mode, menu action, walkthrough consent, pointer, next, uncertain target, cancel');
+  } finally {
+    await app?.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+smoke().catch(error => { console.error(error); process.exitCode = 1; });
