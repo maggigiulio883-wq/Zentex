@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zentex BugSnap</title>
+<link rel="stylesheet" href="snippet.css">
+<script src="snippet-ui.js" defer></script>
+</head>
+<body>
+<img id="preview" alt="">
+<div id="surface" aria-hidden="true"><div id="selection" hidden></div></div>
+<section aria-label="BugSnap">
+  <strong>BugSnap</strong>
+  <div id="status" role="status"></div>
+  <label for="note" id="note-label"></label>
+  <input id="note" maxlength="360" autocomplete="off">
+  <div class="buttons"><button id="submit" disabled></button><button id="cancel"></button></div>
+</section>
+</body>
+</html>

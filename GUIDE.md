@@ -173,3 +173,8 @@ npx playwright test   # windows, settings, game, app start-up
 Tests with real keys (`brain.live.js`, `e2e/hands.spec.js`) read the keys from a file you point to with `BUDDY_CONFIG`. They never write to the project's `config.json`.
 
 Have fun with Zentex! 🦝
+
+
+## BugSnap: explain a selected screen area
+
+Press **Ctrl+Shift+F9** on Windows, or right-click the raccoon and choose **BugSnap · Explain selection**. Drag a rectangle around an error or anything you want explained, optionally type a question, and select **Send selection to Gemini**. A Gemini key is required. The preview stays local; only the selected pixels and optional question are sent to Gemini after confirmation. The screenshot is not saved by Zentex. The explanation appears in chat and uses the local Windows voice when it is available. Press **Esc** or **Cancel** to close the selection without sending. If the hotkey is in use, use the right-click menu.

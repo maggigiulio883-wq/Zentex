@@ -3,6 +3,7 @@
 const { createGuide, guideRequest, guideCommand, readStep } = require('./guide');
 const { developmentRequest, startDevelopment } = require('./development');
 const { app, dialog, BrowserWindow, ipcMain, nativeTheme, screen, globalShortcut, shell, desktopCapturer, powerMonitor } = require('electron');
+const { buildSnippetRequest, sourceForDisplay } = require('./snippet');
 const { spawn, execFile, exec } = require('child_process');
 const http = require('http');
 const readline = require('readline');
@@ -179,7 +180,7 @@ async function speak(reply, opts = {}) {
   if (mood) send('mood:' + mood);
   send('say:' + text); // bubble + talking mouth until the audio is done
   const cfg = loadConfig();
-  if (cfg.fishKey) {
+  if (cfg.fishKey && !opts.localOnly) {
     try { return await speakFish(text, cfg); }
     catch (e) {
       if (!fishWarned) { fishWarned = true; text += t('fishBroken', e.message); }
@@ -570,6 +571,95 @@ async function showPointer(spot, target, duration) {
     throw error;
   }
 }
+
+const SNIPPET_SHORTCUT = 'CommandOrControl+Shift+F9';
+let snippetSession = null;
+let snippetOpening = false;
+let snippetAnalyzing = false;
+
+function reportSnippet(text, error = false) {
+  openApp();
+  // Never send the potentially sensitive explanation to a second cloud provider.
+  if (!busy) void speak(text, { error, localOnly: true });
+  else chatPush({ from: 'zentex', text, error });
+}
+
+async function startSnippet() {
+  if (snippetSession || snippetOpening || snippetAnalyzing) return;
+  const cfg = loadConfig();
+  const german = lang(cfg) === 'de';
+  if (!cfg.geminiKey) return reportSnippet(german
+    ? 'Für BugSnap brauchst du einen Gemini-Key in den Einstellungen.'
+    : 'Add a Gemini key in Settings to use BugSnap.', true);
+  snippetOpening = true;
+  try {
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: 2560, height: 1440 },
+    });
+    const source = sourceForDisplay(sources, display.id, screen.getAllDisplays().length);
+    if (!source || source.thumbnail.isEmpty()) throw new Error('No matching display');
+    const overlay = new BrowserWindow({
+      ...display.bounds, show: false, frame: false, resizable: false, skipTaskbar: true,
+      alwaysOnTop: true, backgroundColor: '#100e15',
+      webPreferences: {
+        preload: path.join(__dirname, 'snippet-preload.js'),
+        sandbox: true, contextIsolation: true, nodeIntegration: false,
+      },
+    });
+    snippetSession = { overlay, image: source.thumbnail };
+    overlay.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    overlay.webContents.on('will-navigate', event => event.preventDefault());
+    overlay.on('closed', () => {
+      if (snippetSession?.overlay === overlay) snippetSession = null;
+    });
+    overlay.setAlwaysOnTop(true, 'screen-saver');
+    await overlay.loadFile('snippet.html', { query: { lang: german ? 'de' : 'en' } });
+    if (!overlay.isDestroyed()) { overlay.show(); overlay.focus(); }
+  } catch {
+    const overlay = snippetSession?.overlay;
+    if (overlay && !overlay.isDestroyed()) overlay.destroy();
+    reportSnippet(german ? 'Ich konnte diesen Bildschirm nicht aufnehmen.' : 'I could not capture this display.', true);
+  } finally { snippetOpening = false; }
+}
+
+function authorizedSnippet(event) {
+  const session = snippetSession;
+  return session && !session.overlay.isDestroyed() &&
+    event.sender === session.overlay.webContents &&
+    event.senderFrame === session.overlay.webContents.mainFrame ? session : null;
+}
+ipcMain.handle('snippet:preview', event => authorizedSnippet(event)?.image.toDataURL() || '');
+ipcMain.on('snippet:cancel', event => authorizedSnippet(event)?.overlay.destroy());
+ipcMain.handle('snippet:submit', (event, rect, note) => {
+  const session = authorizedSnippet(event);
+  if (!session || snippetAnalyzing) return false;
+  const cfg = loadConfig();
+  const german = lang(cfg) === 'de';
+  const request = buildSnippetRequest({ image: session.image, rect, note, german });
+  if (!request) return false;
+  snippetAnalyzing = true;
+  snippetSession = null;
+  session.overlay.destroy();
+  openApp();
+  chatPush({ from: 'zentex', text: german ? 'Ich prüfe den Ausschnitt …' : 'Checking the selected area…' });
+  void (async () => {
+    try {
+      if (!cfg.geminiKey) throw new Error('Missing Gemini key');
+      const res = await chat('gemini', cfg, { ...request, model: await geminiModel(cfg) });
+      if (!res.ok) throw new Error('Gemini request failed');
+      const answer = (await res.json()).choices?.[0]?.message?.content;
+      if (typeof answer !== 'string' || !answer.trim()) throw new Error('No explanation');
+      reportSnippet(answer.trim().slice(0, 2600));
+    } catch {
+      reportSnippet(german
+        ? 'Gemini konnte den Ausschnitt nicht erklären. Prüfe deinen Key und versuch es noch einmal.'
+        : 'Gemini could not explain the selection. Check your key and try again.', true);
+    } finally { snippetAnalyzing = false; }
+  })();
+  return true;
+});
 
 async function capturePrimaryScreen() {
   const display = screen.getPrimaryDisplay();
@@ -1159,6 +1249,10 @@ app.whenReady().then(() => {
   if (!globalShortcut.register(hotkey, listen)) {
     setTimeout(() => speak(t('hotkeyTaken', hotkey)), 4000);
   }
+  try {
+    if (!globalShortcut.register(SNIPPET_SHORTCUT, () => { void startSnippet(); }))
+      console.warn('BugSnap shortcut unavailable; use the Zentex menu.');
+  } catch { console.warn('BugSnap shortcut unavailable; use the Zentex menu.'); }
 });
 ipcMain.on('listen', listen);
 ipcMain.on('spoken', () => { busy = false; send('state:idle'); afterSpeech(); });
@@ -1180,6 +1274,7 @@ ipcMain.on('menu', async event => {
   const german = language === 'de';
   const actions = {
     open: openApp,
+    snippet: startSnippet,
     listen,
     look: () => {
       if (guide.state() !== 'idle') { openApp(); return; }
@@ -1201,10 +1296,10 @@ ipcMain.on('menu', async event => {
     settings: () => openSettings(),
     quit: () => app.quit(),
   };
-  const labels = { ...m, pointer: german ? 'Lila Zeiger testen' : 'Preview purple pointer' };
+  const labels = { ...m, snippet: german ? 'BugSnap · Ausschnitt erklären' : 'BugSnap · Explain selection', pointer: german ? 'Lila Zeiger testen' : 'Preview purple pointer' };
   const groups = [
     ['open'],
-    ['listen', 'look', 'pointer'],
+    ['listen', 'look', 'pointer', 'snippet'],
     ['frech', 'chill', 'suess'],
     [game ? 'abort' : 'whack', 'dance', 'sleep', 'forget'],
     ['settings', 'quit'],
