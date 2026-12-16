@@ -12,6 +12,12 @@ Right-click Zentex and choose **Preview purple pointer** to see it without an AP
 
 To act on the screen, enable mouse and keyboard control and ask separately, for example “Click the search box”. Windows uses your real mouse for this step. Screen recognition can make mistakes.
 
+### Follow a walkthrough
+
+Press **Ctrl+Shift+F8** or choose **Guide me** in chat. Describe your goal, bring the app into view and choose **Compact** to keep the controls on top. Check your primary screen for private information before you share it. The compact panel disappears briefly during capture.
+
+**Share screen and start**, **Next** and **Check again** each request one new primary-screen snapshot for Gemini. Read the instruction beside the purple frame and do the step yourself. Say or type “New goal: change the language” to switch tasks and confirm sharing again. Press **Ctrl+Shift+F8** during a walkthrough to cancel from another app.
+
 ## 1. Install
 
 ### Option A: ready-made exe (easiest)

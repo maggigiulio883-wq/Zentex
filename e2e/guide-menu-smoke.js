@@ -79,9 +79,14 @@ async function smoke() {
     await expect(share).toBeVisible();
     assert.equal(await app.evaluate(() => global.captures), 0);
     opened = app.waitForEvent('window');
+    await chat.locator('#guideCompact').click();
+    await expect(chat.locator('#guideCompact')).toHaveText('Chat');
     await share.click();
     const pointer = await opened;
     await expect(pointer.locator('#label')).toHaveText('Zentex · Play');
+    await expect(pointer.locator('#instruction')).toHaveText('Klicke auf Play.');
+    await expect(pointer.locator('#outline')).toBeVisible();
+    await expect(chat.locator('#guideStatus')).toHaveText('Klicke auf Play.');
     const next = chat.getByRole('button', { name: 'Weiter', exact: true });
     await expect(next).toBeVisible();
     await expect(chat.locator('#log')).toContainText('Klicke auf Play.');
@@ -93,6 +98,7 @@ async function smoke() {
     assert.ok(pointer.isClosed());
     await chat.getByRole('button', { name: 'Abbrechen' }).click();
     await expect(chat.locator('#guidePanel')).toBeHidden();
+    await expect(chat.locator('#scroll')).toBeVisible();
     async function openBugSnap() {
       const menuOpened = app.waitForEvent('window');
       await mascot.locator('#buddy').click({ button: 'right' });

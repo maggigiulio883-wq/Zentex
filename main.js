@@ -233,7 +233,7 @@ function startWake() { if (enabled('wakeWord') && loadConfig().groqKey) send('wa
 function stopWake() { send('wake:off'); }
 
 async function answer(text, opts = {}) {
-  const goal = guideRequest(text);
+  const goal = guideRequest(text, guide.state() !== 'idle');
   if (guide.state() !== 'idle' || goal !== null) {
     chatPush({ from: 'user', text, voice: !opts.typed });
     return answerGuide(text, goal);
@@ -542,13 +542,13 @@ function dismissPointer() {
   pointerWindow = null;
 }
 
-async function showPointer(spot, target, duration) {
+async function showPointer(spot, target, duration, size, instruction = '') {
   dismissPointer();
   const bounds = screen.getPrimaryDisplay().bounds;
-  const width = Math.min(440, bounds.width);
-  const height = Math.min(144, bounds.height);
-  const x = Math.max(bounds.x, Math.min(spot.x - width / 2, bounds.x + bounds.width - width));
-  const y = Math.max(bounds.y, Math.min(spot.y - height / 2, bounds.y + bounds.height - height));
+  const width = Math.min(Math.max(680, Math.ceil(size?.width || 0) + 32), bounds.width);
+  const height = Math.min(Math.max(420, Math.ceil(size?.height || 0) + 320), bounds.height);
+  const x = Math.max(bounds.x, Math.min(spot.x - Math.floor(width / 2), bounds.x + bounds.width - width));
+  const y = Math.max(bounds.y, Math.min(spot.y - Math.floor(height / 2), bounds.y + bounds.height - height));
   const overlay = new BrowserWindow({
     x, y, width, height, show: false, transparent: true, frame: false,
     focusable: false, skipTaskbar: true, resizable: false, hasShadow: false,
@@ -559,7 +559,8 @@ async function showPointer(spot, target, duration) {
   overlay.setAlwaysOnTop(true, 'screen-saver');
   try {
     await overlay.loadFile('pointer.html', { query: {
-      x: String(spot.x - x), y: String(spot.y - y), target: target.slice(0, 100),
+      x: String(spot.x - x), y: String(spot.y - y), target: target.slice(0, 100), instruction,
+      ...(size ? { width: String(size.width), height: String(size.height) } : {}),
     } });
     if (overlay.isDestroyed()) return false;
     overlay.showInactive();
@@ -661,15 +662,22 @@ ipcMain.handle('snippet:submit', (event, rect, note) => {
   return true;
 });
 
-async function capturePrimaryScreen() {
+async function capturePrimaryScreen(signal) {
+  const panel = signal && normalWindow && appAlive() ? appWin : null;
+  if (panel) panel.setOpacity(0);
   const display = screen.getPrimaryDisplay();
-  if (alive()) { win.setOpacity(0); await sleep(120); }
   try {
+    if (alive()) win.setOpacity(0);
+    await sleep(120);
+    signal?.throwIfAborted();
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1280, height: 800 } });
     const source = sources.find(s => s.display_id === String(display.id)) || (sources.length === 1 && sources[0]);
     if (!source || source.thumbnail.isEmpty()) return null;
     return { display, image: 'data:image/png;base64,' + source.thumbnail.toPNG().toString('base64') };
-  } finally { if (alive()) win.setOpacity(1); }
+  } finally {
+    if (alive()) win.setOpacity(1);
+    if (panel && !panel.isDestroyed()) panel.setOpacity(1);
+  }
 }
 
 // Reuses the existing Gemini screen capture and the click-through pointer.
@@ -678,7 +686,7 @@ async function inspectGuide(goal, previous, action, signal) {
   if (!cfg.geminiKey || !geminiUp()) throw new Error('Vision unavailable');
   const model = await geminiModel(cfg);
   signal.throwIfAborted();
-  const shot = await capturePrimaryScreen();
+  const shot = await capturePrimaryScreen(signal);
   signal.throwIfAborted();
   if (!shot) throw new Error('Screen unavailable');
   const res = await chat('gemini', cfg, {
@@ -701,11 +709,33 @@ Return only JSON. Use {"kind":"blocked"} for out-of-scope requests. Use {"kind":
   return readStep(body.choices?.[0]?.message?.content || '', shot.display.bounds);
 }
 
+let normalWindow;
+function compactGuide(enable) {
+  if (!appAlive()) { normalWindow = undefined; return; }
+  if (enable && !normalWindow) {
+    normalWindow = { bounds: appWin.getNormalBounds(), maximized: appWin.isMaximized() };
+    if (normalWindow.maximized) appWin.unmaximize();
+    const area = screen.getPrimaryDisplay().workArea;
+    appWin.setMinimumSize(380, 260);
+    appWin.setBounds({ x: area.x + 12, y: area.y + area.height - 332, width: 488, height: 320 });
+    appWin.setAlwaysOnTop(true);
+  } else if (!enable && normalWindow) {
+    appWin.setAlwaysOnTop(false);
+    appWin.setMinimumSize(380, 480);
+    appWin.setBounds(normalWindow.bounds);
+    if (normalWindow.maximized) appWin.maximize();
+    normalWindow = undefined;
+  }
+}
+function updateGuide(state) {
+  if (state === 'idle') compactGuide(false);
+  if (appAlive()) appWin.webContents.send('guide:state', state, guide.hint(), !!normalWindow);
+}
 const guide = createGuide({
   inspect: inspectGuide,
-  point: (position, target) => showPointer(position, target, 30000),
+  point: (position, target, size, instruction) => showPointer(position, target, 30000, size, instruction),
   clear: dismissPointer,
-  changed: state => { if (appAlive()) appWin.webContents.send('guide:state', state); },
+  changed: updateGuide,
   report: (kind, instruction) => reportGuide(kind, instruction),
 });
 
@@ -744,6 +774,7 @@ function applyGuideCommand(command) {
 }
 
 function answerGuide(text, goal) {
+  if (goal && guide.state() !== 'idle') guide.cancel();
   if (guide.state() !== 'idle') {
     const command = guideCommand(text);
     const phase = guide.state();
@@ -786,13 +817,15 @@ async function locate(target, cfg) {
   if (!position || screen.getPrimaryDisplay().id !== display.id) {
     return { error: lang(cfg) === 'de' ? 'Ich finde das Ziel nicht auf dem Hauptbildschirm.' : 'I cannot find that on the primary screen.' };
   }
-  return position;
+  const [top, left, bottom, right] = box;
+  const size = { width: (right - left) * display.bounds.width / 1000, height: (bottom - top) * display.bounds.height / 1000 };
+  return { ...position, size };
 }
 async function pointAt(target, action, cfg) {
   const spot = await locate(target, cfg);
   if (spot.error) return spot.error;
   const teaching = action === 'show';
-  if (!await showPointer(spot, target, teaching ? 14000 : 3000)) return 'Pointer cancelled.';
+  if (!await showPointer(spot, target, teaching ? 14000 : 3000, spot.size)) return 'Pointer cancelled.';
   if (teaching) return 'Highlighted with the purple pointer. Explain this item and wait for the user.';
   if (!enabled('computerControl')) {
     dismissPointer();
@@ -1249,6 +1282,14 @@ app.whenReady().then(() => {
   if (!globalShortcut.register(hotkey, listen)) {
     setTimeout(() => speak(t('hotkeyTaken', hotkey)), 4000);
   }
+  if (!globalShortcut.register('Control+Shift+F8', () => {
+    if (guide.state() !== 'idle') return applyGuideCommand('cancel');
+    openApp();
+    const contents = appWin.webContents;
+    const prompt = () => contents.send('guide:prompt');
+    if (contents.isLoadingMainFrame()) contents.once('did-finish-load', prompt);
+    else prompt();
+  })) console.warn('Guide shortcut unavailable; use the chat button.');
   try {
     if (!globalShortcut.register(SNIPPET_SHORTCUT, () => { void startSnippet(); }))
       console.warn('BugSnap shortcut unavailable; use the Zentex menu.');
@@ -1283,7 +1324,8 @@ ipcMain.on('menu', async event => {
     pointer: () => {
       const area = screen.getPrimaryDisplay().workArea;
       const center = { x: area.x + Math.floor(area.width / 2), y: area.y + Math.floor(area.height / 2) };
-      showPointer(center, german ? 'Hier!' : 'Here!', 4500).catch(console.error);
+      showPointer(center, german ? 'Hier!' : 'Here!', 5500, { width: 96, height: 34 },
+        german ? 'Hier erscheint der nächste Schritt.' : 'Your next step appears here.').catch(console.error);
     },
     frech: () => send('mode:frech'),
     chill: () => send('mode:chill'),
@@ -1373,6 +1415,10 @@ function openApp() {
 }
 ipcMain.handle('guide:command', (event, command) => {
   if (!appAlive() || event.sender !== appWin.webContents || guide.state() === 'idle') return;
+  if (command === 'toggleCompact') {
+    compactGuide(!normalWindow);
+    return updateGuide(guide.state());
+  }
   if (['share', 'next', 'check', 'cancel'].includes(command)) return applyGuideCommand(command);
 });
 ipcMain.handle('chat:history', () => chatLog);
@@ -1393,7 +1439,7 @@ ipcMain.handle('app:status', () => {
   return {
     language: lang(cfg), name: cfg.name || '', brain: pickBrain(cfg), hasBrain: !!pickBrain(cfg),
     connections: { groq: !!cfg.groqKey, gemini: !!cfg.geminiKey, ollama: cfg.brain === 'ollama', fish: !!cfg.fishKey, claude: !!cfg.apiKey },
-    guideState: guide.state(),
+    guideState: guide.state(), guideHint: guide.hint(), compact: !!normalWindow,
     wakeWord: enabled('wakeWord'), computerControl: enabled('computerControl'), mode,
   };
 });

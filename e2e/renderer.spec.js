@@ -87,6 +87,16 @@ test('purple pointer keeps the label on screen and renders the target as text', 
   await page.route('**/pointer.html*', route => route.fulfill({
     path: require('node:path').join(__dirname, '..', 'pointer.html'), contentType: 'text/html',
   }));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 680, height: 420 });
+  const instruction = 'Öffne die Einstellungen, um die Sprache zu ändern.';
+  await page.goto('/pointer.html?' + new URLSearchParams({
+    x: 280, y: 180, width: 136, height: 40, target: 'Einstellungen', instruction,
+  }));
+  await expect(page.locator('#instruction')).toHaveText(instruction);
+  await expect(page.locator('svg')).toHaveCSS('animation-name', 'none');
+  expect(await page.locator('#outline').boundingBox()).toEqual({ x: 207, y: 155, width: 146, height: 50 });
+  expect((await page.locator('#card').boundingBox()).y).toBeGreaterThan(205);
   await page.setViewportSize({ width: 440, height: 144 });
   const target = '<b>Search</b> ' + 'field '.repeat(20);
   for (const [x, y] of [[0, 0], [439, 143], [0, 143], [439, 0], [220, 72]]) {
@@ -187,6 +197,8 @@ test('chat walkthrough offers consent, then next, recheck and cancel at the righ
     return 'ok';
   });
   await page.exposeFunction('walkthroughControl', command => {
+    if (command === 'toggleCompact') return page.evaluate(
+      hint => window.mockGuideState('waiting', hint, !document.body.classList.contains('compact')), guide.hint());
     if (command === 'cancel') guide.cancel();
     else guide.advance(command);
   });
@@ -218,6 +230,14 @@ test('chat walkthrough offers consent, then next, recheck and cancel at the righ
   await expect(next).toBeVisible();
   await expect(page.getByRole('log')).toContainText('Klicke auf Play.');
   expect([inspections, points]).toEqual([1, 1]);
+  await page.locator('#guideCompact').click();
+  await page.setViewportSize({ width: 472, height: 281 });
+  await expect(page.locator('#guideStatus')).toHaveText('Klicke auf Play.');
+  for (const id of ['guideNext', 'guideCheck', 'guideCancel', 'text', 'ptt', 'send']) {
+    await expect(page.locator('#' + id)).toBeInViewport({ ratio: 1 });
+  }
+  await page.locator('#guideCompact').click();
+  await page.setViewportSize({ width: 1000, height: 720 });
   await next.click();
   await expect(page.getByRole('log')).toContainText('error');
   await expect(next).toBeHidden();

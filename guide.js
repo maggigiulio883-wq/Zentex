@@ -4,7 +4,11 @@ function withoutWakeName(text) {
   return text.trim().replace(/^(?:hey\s+)?(?:zentex|buddy)[,!: ]+/i, '');
 }
 
-function guideRequest(text) {
+function guideRequest(text, active = false) {
+  if (active) {
+    const change = withoutWakeName(text).match(/^(?:neues ziel|stattdessen|new goal|instead)[,:\s-]+(.+)$/i);
+    if (change) return change[1].trim();
+  }
   return withoutWakeName(text).match(/^(?:zeig(?:e)? mir (?:den weg|schritt für schritt)|guide me|show me step by step|walk me through)(?:$|[,:\s-]+)(.*)$/i)?.[1]?.trim() ?? null;
 }
 
@@ -26,7 +30,9 @@ function readStep(content, bounds) {
   const target = clean(value.target, 60);
   const instruction = clean(value.instruction, 170);
   if (!position || !target || !instruction) return { kind: 'uncertain' };
-  return { kind: 'step', target, instruction, position };
+  const [top, left, bottom, right] = value.box_2d;
+  const size = { width: (right - left) * bounds.width / 1000, height: (bottom - top) * bounds.height / 1000 };
+  return { kind: 'step', target, instruction, position, size };
 }
 
 function createGuide({ inspect, point, clear, changed, report }) {
@@ -64,7 +70,7 @@ function createGuide({ inspect, point, clear, changed, report }) {
         report(result.kind);
         return;
       }
-      if (result.kind === 'step' && await point(result.position, result.target)) {
+      if (result.kind === 'step' && await point(result.position, result.target, result.size, result.instruction)) {
         if (signal.aborted) return;
         current.previous = { target: result.target, instruction: result.instruction };
         phase('waiting');
@@ -80,7 +86,8 @@ function createGuide({ inspect, point, clear, changed, report }) {
       report('error');
     }
   }
-  return { state, start, advance, cancel };
+  const hint = () => state() === 'waiting' ? session.previous.instruction : '';
+  return { state, start, advance, cancel, hint };
 }
 
 module.exports = { createGuide, guideRequest, guideCommand, readStep };

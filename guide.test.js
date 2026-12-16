@@ -30,7 +30,7 @@ test('German and English guide requests use the walkthrough while ordinary point
 });
 
 test('screen data must contain exactly a valid, confident next step', () => {
-  assert.deepEqual(step, { kind: 'step', target: 'Play', instruction: 'Klicke auf Play.', position: { x: 50, y: 24 } });
+  assert.deepEqual(step, { kind: 'step', target: 'Play', instruction: 'Klicke auf Play.', position: { x: 50, y: 24 }, size: { width: 60, height: 32 } });
   for (const bad of [null, [], { ...result, confidence: 'low' }, { ...result, box_2d: [50, 80, 10, 20] }, { ...result, instruction: '' }]) {
     assert.equal(readStep(JSON.stringify(bad), bounds).kind, 'uncertain');
   }
@@ -49,7 +49,7 @@ test('consent gates capture, a step only points, and only explicit commands requ
   await first;
   assert.equal(guide.state(), 'waiting');
   assert.deepEqual(events.filter(([type]) => type === 'point' || type === 'report'), [
-    ['point', step.position, 'Play'], ['report', 'step', 'Klicke auf Play.'],
+    ['point', step.position, 'Play', step.size, step.instruction], ['report', 'step', 'Klicke auf Play.'],
   ]);
   assert.equal(events.filter(([type]) => type === 'inspect').length, 1);
   await guide.advance('next');
@@ -91,4 +91,20 @@ test('cancel aborts a pending check and discards late results', async () => {
   complete(step);
   await pending;
   assert.ok(!events.some(([type]) => type === 'point' || type === 'report'));
+});
+
+test('redirecting a walkthrough requires fresh consent and clears the old hint', async () => {
+  assert.equal(guideRequest('Stattdessen Play'), null);
+  assert.equal(guideRequest('Zentex, stattdessen Play', true), 'Play');
+  assert.equal(guideRequest('New goal: Play', true), 'Play');
+  const { guide, events } = fixture(async () => step);
+  guide.start('Play');
+  await guide.advance('share');
+  assert.equal(guide.hint(), step.instruction);
+  guide.cancel();
+  guide.start(guideRequest('Neues Ziel: Pause', true));
+  assert.equal(guide.hint(), '');
+  assert.equal(guide.state(), 'consent');
+  await guide.advance('next');
+  assert.equal(events.filter(([event]) => event === 'inspect').length, 1);
 });
