@@ -1,5 +1,14 @@
 # Zentex – Guide
 
+## Live conversation
+
+In the main chat window, select **Start live conversation** once. Speak after the listening indicator appears. Zentex pauses the microphone while it transcribes and replies, then automatically listens for the next turn. Replies always appear in the chat and are spoken when a matching local system voice is available.
+
+**Stop live conversation**, **Esc**, or the voice command **“stop live conversation”** ends the session. Leaving the chat, hiding/closing the window, or roughly 45 seconds of silence also ends it. The optional wake word resumes afterward if it was already enabled.
+
+A **Groq API key** is required. Zentex sends detected audio clips for transcription and the recent turns of this session for replies to Groq, even when a different provider is selected for ordinary chat. Zentex does not save the audio. The live mode does not take screenshots, control your desktop, or run coding tasks.
+
+
 Zentex is a little raccoon with a purple headset who lives on your screen. You talk to him, he answers out loud, roasts you, helps you while gaming, and can control your PC.
 
 Runs on **Windows 10 and 11**. Zentex speaks **English** by default; you can switch him (and his menus) to **German** in the settings under **Language**.

@@ -1,3 +1,4 @@
+const { createLiveVoice } = require('./live-voice');
 // Desktop wrapper: a transparent always-on-top window with the mascot, plus its "brain":
 // "Hey Zentex" / F8 / click -> recording -> Whisper -> Groq or Claude (with desktop tools) -> spoken reply.
 const { createGuide, guideRequest, guideCommand, readStep } = require('./guide');
@@ -191,7 +192,7 @@ async function speak(reply, opts = {}) {
 }
 
 // Better ears: with a groqKey the window records you and Groq's Whisper writes it down.
-async function transcribe(bytes, cfg) {
+async function transcribe(bytes, cfg, cancelSignal) {
   const form = new FormData();
   form.append('file', new Blob([bytes], { type: 'audio/webm' }), 'speech.webm');
   form.append('model', 'whisper-large-v3-turbo');
@@ -199,6 +200,7 @@ async function transcribe(bytes, cfg) {
   form.append('prompt', `${cfg.name || ''}, Zentex, OBS, Discord, Steam, Twitch, Spotify, YouTube, Telegram, Stream, roasten`);
   const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
     method: 'POST', headers: { Authorization: 'Bearer ' + cfg.groqKey }, body: form,
+    signal: cancelSignal ? AbortSignal.any([cancelSignal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
   });
   if (!res.ok) throw Object.assign(new Error(await res.text()), { groqStatus: res.status });
   const text = ((await res.json()).text || '').trim();
@@ -206,7 +208,7 @@ async function transcribe(bytes, cfg) {
 }
 
 function listen() {
-  if (busy) return;
+  if (busy || liveVoice.active()) return;
   const cfg = loadConfig();
   if (!cfg.groqKey && !earsReady) return speak(t('earsStarting'));
   busy = true;
@@ -229,7 +231,7 @@ ipcMain.on('recorded', async (_e, bytes) => {
 
 // ---------- wake word: the window sends short speech snippets, Whisper checks them for "Zentex" ----------
 // (The Windows recognizer heard "Hey Zentex" as "Ziel war die", so it can't be used for this.)
-function startWake() { if (enabled('wakeWord') && loadConfig().groqKey) send('wake:on'); else stopWake(); }
+function startWake() { if (!liveVoice.active() && enabled('wakeWord') && loadConfig().groqKey) send('wake:on'); else stopWake(); }
 function stopWake() { send('wake:off'); }
 
 async function answer(text, opts = {}) {
@@ -254,16 +256,42 @@ async function answer(text, opts = {}) {
 
 ipcMain.on('wake-audio', async (_e, bytes) => {
   const cfg = loadConfig();
-  if (busy || !enabled('wakeWord') || !cfg.groqKey || !bytes?.length) return;
+  if (busy || liveVoice.active() || !enabled('wakeWord') || !cfg.groqKey || !bytes?.length) return;
   let text = '';
   try { text = await transcribe(bytes, cfg); } catch { return; }
   const wake = parseWake(text);
-  if (!wake || busy) return;
+  if (!wake || busy || liveVoice.active()) return;
   const { rest } = wake;
   busy = true;
   if (rest.length > 2) answer(rest); // "Hey Zentex, öffne Discord" -> do it straight away
   else { busy = false; send('wake'); listen(); }
 });
+
+// Live conversation never routes microphone text to the desktop tools or coding CLI.
+const liveVoice = createLiveVoice({
+  transcribe,
+  async reply(heard, history, cfg, signal) {
+    const model = cfg.groqModel || 'openai/gpt-oss-120b';
+    const res = await chat('groq', cfg, {
+      model, max_tokens: 1024,
+      ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
+      messages: [
+        { role: 'system', content: 'You are Zentex in a voice conversation. Reply briefly and naturally in ' +
+          (lang(cfg) === 'de' ? 'German' : 'English') + '. You cannot use tools, see the screen, or perform actions.' },
+        ...history, { role: 'user', content: heard },
+      ],
+    }, signal);
+    if (!res.ok) throw Object.assign(new Error('Live chat failed'), { groqStatus: res.status });
+    return ((await res.json()).choices?.[0]?.message?.content || '').trim();
+  },
+  log(heard, text) {
+    chatPush({ from: 'user', text: heard, voice: true });
+    chatPush({ from: 'zentex', text });
+  },
+});
+function endLive(owner, id) {
+  if (liveVoice.stop(owner, id)) startWake();
+}
 
 // ---------- eyes: screenshot of the main screen, described by a free vision model ----------
 // Groq and Gemini both speak the OpenAI chat format, so one helper serves both.
@@ -1410,6 +1438,11 @@ function openApp() {
     title: 'Zentex', backgroundColor: '#0f0d14', autoHideMenuBar: true, // bg = color-bg token, so no white flash while loading
     webPreferences: { preload: path.join(__dirname, 'app-preload.js') },
   });
+  const owner = appWin.webContents;
+  owner.once('destroyed', () => endLive(owner));
+  owner.on('render-process-gone', () => endLive(owner));
+  owner.on('will-navigate', event => event.preventDefault());
+  owner.setWindowOpenHandler(() => ({ action: 'deny' }));
   appWin.loadFile('app.html');
   appWin.on('closed', () => guide.cancel());
 }
@@ -1421,6 +1454,26 @@ ipcMain.handle('guide:command', (event, command) => {
   }
   if (['share', 'next', 'check', 'cancel'].includes(command)) return applyGuideCommand(command);
 });
+function liveOwner(event) {
+  return appAlive() && event.sender === appWin.webContents && event.senderFrame === event.sender.mainFrame;
+}
+ipcMain.handle('live:start', event => {
+  if (!liveOwner(event)) return { code: 'error' };
+  const cfg = loadConfig();
+  if (!cfg.groqKey) return { code: 'key' };
+  if (busy || game || liveVoice.active() || guide.state() !== 'idle') return { code: 'busy' };
+  const id = liveVoice.start(event.sender, cfg);
+  stopWake();
+  return { id };
+});
+ipcMain.handle('live:stop', (event, id) => {
+  if (liveOwner(event)) endLive(event.sender, id);
+});
+ipcMain.handle('live:turn', async (event, id, bytes) => {
+  if (!liveOwner(event)) return {};
+  try { return await liveVoice.turn(event.sender, id, bytes); }
+  catch (error) { return { error: errorLine(error) }; }
+});
 ipcMain.handle('chat:history', () => chatLog);
 ipcMain.handle('chat:send', (_e, text) => {
   text = String(text || '').trim().slice(0, 1000);
@@ -1429,7 +1482,7 @@ ipcMain.handle('chat:send', (_e, text) => {
     answer(text, { typed: true });
     return 'ok';
   }
-  if (busy) return 'busy';
+  if (busy || liveVoice.active()) return 'busy';
   busy = true;
   answer(text, { typed: true });
   return 'ok';
