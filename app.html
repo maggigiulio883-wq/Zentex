@@ -113,6 +113,11 @@
             <button type="button" class="btn secondary sm" id="guideCheck" data-t="guideCheck"></button>
             <button type="button" class="btn ghost sm" id="guideCancel" data-t="guideCancel"></button>
           </div>
+          <div class="card" id="livePanel">
+            <button type="button" class="btn secondary sm" id="liveToggle" aria-pressed="false" aria-describedby="liveConsent liveStatus"></button>
+            <small id="liveConsent" data-t="liveConsent"></small>
+            <p id="liveStatus" role="status" style="margin:0"></p>
+          </div>
           <form class="composer" id="form">
             <textarea id="text" rows="2" maxlength="1000" data-t-aria="inputLabel" data-t-ph="inputPh" aria-describedby="ptt"></textarea>
             <div class="foot">
@@ -154,10 +159,17 @@
   </div>
 </div>
 
+<script src="live-ui.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const T = {
   en: {
+    liveStart: 'Start live conversation', liveStop: 'Stop live conversation',
+    liveConsent: 'Audio and this session’s context go to Groq. Stop with Esc or “stop live conversation”.',
+    liveStarting: 'Opening microphone …', liveListening: 'Microphone on · listening …',
+    liveThinking: 'Microphone paused · thinking …', liveSpeaking: 'Microphone paused · replying …',
+    liveKey: 'Add a Groq key in Settings before starting.', liveTimeout: 'Stopped after a pause in conversation.',
+    liveMicError: 'Could not use the microphone. Check its permissions.', liveError: 'Live conversation stopped. Try again.',
     compact: 'Compact', redirect: 'New goal: …', guideTitle: 'Guide me', guideShare: 'Share screen and start', guideNext: 'Next', guideCheck: 'Check again', guideCancel: 'Cancel',
     guideConsentText: 'For each requested check, Zentex sends one snapshot of your primary screen to Gemini.',
     guideChecking: 'Checking the primary screen …', guideWaiting: 'Do the highlighted step yourself, then choose Next.',
@@ -175,6 +187,12 @@ const T = {
       ollama: ['Ollama', 'Thinking on this PC, no limit'], fish: ['Fish Audio', 'A nicer voice'], claude: ['Claude', 'Thinking (paid)'] },
   },
   de: {
+    liveStart: 'Live-Gespräch starten', liveStop: 'Live-Gespräch stoppen',
+    liveConsent: 'Audio und der Verlauf dieser Sitzung gehen an Groq. Zum Stoppen: Esc oder „Live-Gespräch beenden“.',
+    liveStarting: 'Mikrofon wird geöffnet …', liveListening: 'Mikrofon an · ich höre zu …',
+    liveThinking: 'Mikrofon pausiert · ich denke nach …', liveSpeaking: 'Mikrofon pausiert · ich antworte …',
+    liveKey: 'Trage zuerst einen Groq-Key in den Einstellungen ein.', liveTimeout: 'Nach längerer Gesprächspause beendet.',
+    liveMicError: 'Das Mikrofon ist nicht verfügbar. Prüfe die Berechtigungen.', liveError: 'Live-Gespräch beendet. Versuch es noch mal.',
     compact: 'Kompakt', redirect: 'Neues Ziel: …', guideTitle: 'Zeig mir den Weg', guideShare: 'Bildschirm teilen und starten', guideNext: 'Weiter', guideCheck: 'Erneut prüfen', guideCancel: 'Abbrechen',
     guideConsentText: 'Zentex sendet pro angeforderter Prüfung ein Bild deines Hauptbildschirms an Gemini.',
     guideChecking: 'Hauptbildschirm wird geprüft …', guideWaiting: 'Führe den markierten Schritt selbst aus und wähle dann „Weiter“.',
@@ -193,6 +211,8 @@ const T = {
   },
 };
 let L = T.en, status = null, messages = [], lastUserText = '', typing = null;
+const live = window.setupLiveVoice({ api: window.zentex, button: $('liveToggle'), status: $('liveStatus'), labels: () => L });
+live.refresh();
 
 function applyText() {
   document.documentElement.lang = status.language;
@@ -278,6 +298,7 @@ function renderActivity() {
 
 function go(route) {
   if (!document.getElementById('page-' + route)) route = 'home';
+  if (route !== 'home') live.stop();
   document.querySelectorAll('[data-page]').forEach(p => { p.hidden = p.id !== 'page-' + route; });
   document.querySelectorAll('[data-route]').forEach(b => { if (b.dataset.route === route) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (route === 'activity') renderActivity();
@@ -350,6 +371,7 @@ async function refreshStatus() {
   status = await window.zentex.status();
   L = T[status.language] || T.en;
   applyText();
+  live.refresh();
   renderStatus();
   renderGuide(status.guideState, status.guideHint, status.compact);
 }
