@@ -133,6 +133,11 @@
     <div class="hint" data-i18n="claudeHint"></div>
     <div class="row"><label for="devProvider" data-i18n="developer"></label>
       <select id="devProvider"><option value="claude">Claude Code</option><option value="codex">Codex</option></select></div>
+    <label class="switch"><span>Zentex Labs<small data-i18n="labsHint"></small></span><input type="checkbox" id="linkLabs"></label>
+    <div id="labsPreview" hidden>
+      <div class="hint" role="status" id="labsStatus" style="overflow-wrap:anywhere"></div>
+      <button type="button" id="refreshLabs" data-i18n="refreshLabs"></button>
+    </div>
     <div class="row"><span data-i18n="folder"></span><button type="button" id="pickFolder" data-i18n="choose"></button></div>
     <div class="hint" id="devFolder" style="overflow-wrap:anywhere"></div>
     <div class="hint" data-i18n="devHint"></div>
@@ -178,6 +183,7 @@ const I18N = {
     geminiKey: 'Gemini key', geminiHint: 'Free: aistudio.google.com → Get API key. For pointing and clicking on the primary screen. Try “Show me the search box”.',
     groqKey: 'Groq key', groqHint: 'Free: console.groq.com → API Keys. For listening (Whisper), "Hey Zentex" and web search, and for thinking.',
     claudeKey: 'Claude key (optional)', claudeHint: 'Only used when you pick "Claude" or no other key is there. Costs credit.',
+    labsHint: 'Use the last project opened in Labs and its Codex or Claude Code selection. For other providers, use the CLI selected here.', refreshLabs: 'Refresh project', labsMissing: 'Open a project in Zentex Labs, then refresh.',
     developer: 'Development tasks', folder: 'Project folder', choose: 'Choose folder…',
     devHint: 'Save, then type “Dev: run the tests”. Check the selected provider, folder and task before starting.',
     codexSetup: 'Windows: install Node.js LTS. In Command Prompt run npm install -g @openai/codex then codex login. Sign in with ChatGPT (no API key needed). Run codex in the project to finish setup, then restart Zentex.',
@@ -208,6 +214,7 @@ const I18N = {
     geminiKey: 'Gemini-Key', geminiHint: 'Kostenlos: aistudio.google.com → Get API key. Zum Zeigen und Klicken auf dem Hauptbildschirm. Sag „Zeig mir das Suchfeld“.',
     groqKey: 'Groq-Key', groqHint: 'Kostenlos: console.groq.com → API Keys. Für Hören (Whisper), „Hey Zentex“ und Websuche, und zum Denken.',
     claudeKey: 'Claude-Key (optional)', claudeHint: 'Wird nur benutzt, wenn du „Claude“ wählst oder kein anderer Key da ist. Kostet Guthaben.',
+    labsHint: 'Zuletzt geöffnetes Labs-Projekt und dessen Codex- oder Claude-Code-Auswahl verwenden. Bei anderen Anbietern gilt die hier gewählte CLI.', refreshLabs: 'Projekt aktualisieren', labsMissing: 'Öffne ein Projekt in Zentex Labs und aktualisiere die Anzeige.',
     developer: 'Entwicklungsaufträge', folder: 'Projektordner', choose: 'Ordner wählen…',
     devHint: 'Speichere und schreibe „Dev: Starte die Tests“. Prüfe Anbieter, Ordner und Auftrag vor dem Start.',
     codexSetup: 'Windows: Node.js LTS installieren. In der Eingabeaufforderung npm install -g @openai/codex und danach codex login ausführen. Mit ChatGPT anmelden (kein API-Key nötig). Im Projekt codex zur Einrichtung starten, danach Zentex neu starten.',
@@ -274,6 +281,7 @@ async function load() {
   $('notes').value = config.notes || '';
   for (const k of ['groqKey', 'geminiKey', 'apiKey', 'fishKey']) $(k).value = config[k] || '';
   $('devProvider').value = config.devProvider === 'codex' ? 'codex' : 'claude';
+  $('linkLabs').checked = config.linkLabs === true;
   $('devFolder').textContent = config.devFolder || '';
   showDeveloper();
   for (const id of ['freeUrl','freeModel','freeKey']) $(id).value = config[id] || '';
@@ -297,7 +305,7 @@ async function save() {
   $('name').classList.remove('missing');
   const voice = $('fishVoice').value === 'custom' ? $('fishVoiceCustom').value.trim() : $('fishVoice').value;
   const config = {
-    devProvider: $('devProvider').value, devFolder: $('devFolder').textContent,
+    linkLabs: $('linkLabs').checked, devProvider: $('devProvider').value, devFolder: $('devFolder').textContent,
     language: $('language').value,
     name: $('name').value.trim(), notes: $('notes').value.trim(),
     groqKey: $('groqKey').value.trim(), geminiKey: $('geminiKey').value.trim(), brain: $('brain').value,
@@ -331,7 +339,26 @@ $('addFact').addEventListener('click', () => { const f = $('newFact').value.trim
 $('newFact').addEventListener('keydown', e => { if (e.key === 'Enter') $('addFact').click(); });
 $('testVoice').addEventListener('click', async () => { if (dirty) await save(); window.settingsApi.testVoice(); });
 $('save').addEventListener('click', save);
+let labsRequest = 0;
+async function refreshLabs() {
+  const request = ++labsRequest;
+  const linked = $('linkLabs').checked;
+  $('labsPreview').hidden = !linked;
+  $('pickFolder').closest('.row').hidden = linked;
+  $('devFolder').hidden = linked;
+  if (!linked) return;
+  $('labsStatus').textContent = '…';
+  const project = await window.settingsApi.labs().catch(() => null);
+  if (request !== labsRequest) return;
+  const provider = project?.provider || $('devProvider').value;
+  const label = provider === 'codex' ? 'Codex' : 'Claude Code';
+  $('labsStatus').textContent = project ? label + ' · ' + project.folder : L.labsMissing;
+}
+$('refreshLabs').addEventListener('click', refreshLabs);
+$('linkLabs').addEventListener('change', refreshLabs);
+$('language').addEventListener('change', refreshLabs);
 function showDeveloper() {
+  refreshLabs();
   const codex = $('devProvider').value === 'codex';
   $('codexSetup').hidden = !codex;
   $('connectClaude').closest('.row').style.display = codex ? 'none' : '';

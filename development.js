@@ -87,4 +87,30 @@ async function startDevelopment(cfg, task, confirm, run = runDeveloper) {
   catch { return { status: 'missing' }; }
 }
 
-module.exports = { executable, developmentRequest, startDevelopment, runDeveloper, outcome };
+
+
+// Labs stores the most recently opened project first, even after switching to free chat.
+async function labsProject(appData) {
+  for (const profile of ['Zentex Labs', 'GG Code', 'GG Labs']) {
+    let raw;
+    try {
+      raw = await fs.promises.readFile(path.join(appData, profile, 'preferences.json'), 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      return null;
+    }
+    try {
+      const { recent, active } = JSON.parse(raw);
+      const folder = Array.isArray(recent) && recent[0];
+      if (typeof folder !== 'string' || !path.isAbsolute(folder)) return null;
+      const cwd = await fs.promises.realpath(folder);
+      if (!(await fs.promises.stat(cwd)).isDirectory()) return null;
+      return { folder: cwd, provider: ['codex', 'claude'].includes(active) ? active : null };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+module.exports = { executable, developmentRequest, startDevelopment, runDeveloper, outcome, labsProject };

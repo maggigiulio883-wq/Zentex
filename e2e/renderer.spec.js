@@ -120,6 +120,7 @@ test('settings select Codex, show ChatGPT login instructions and save the chosen
   await page.addInitScript(() => {
     window.settingsApi = {
       get: async () => ({ config: { name: 'Test' }, outfits: { hat: [], glasses: [], body: [] }, memory: [], voices: [] }),
+      labs: async () => ({ folder: 'C:/Labs/Game', provider: 'claude' }),
       folder: async () => 'C:/Projects/My App',
       save: async data => { window.saved = data.config; },
     };
@@ -133,6 +134,13 @@ test('settings select Codex, show ChatGPT login instructions and save the chosen
   await expect(page.locator('#codexSetup')).toContainText('kein API-Key');
   await page.click('#pickFolder');
   await expect(page.locator('#devFolder')).toHaveText('C:/Projects/My App');
+  await page.check('#linkLabs');
+  await expect(page.locator('#labsStatus')).toContainText('Claude Code · C:/Labs/Game');
+  await expect(page.locator('#pickFolder')).toBeHidden();
+  await page.click('#save');
+  await expect.poll(() => page.evaluate(() => window.saved?.linkLabs)).toBe(true);
+  await page.uncheck('#linkLabs');
+  await expect(page.locator('#devFolder')).toBeVisible();
   await page.click('#save');
   expect(await page.evaluate(() => window.saved)).toMatchObject({ devProvider: 'codex', devFolder: 'C:/Projects/My App' });
 });

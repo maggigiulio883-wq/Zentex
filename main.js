@@ -2,7 +2,7 @@
 // "Hey Zentex" / F8 / click -> recording -> Whisper -> Groq or Claude (with desktop tools) -> spoken reply.
 const { accountChat, isChatDirectory } = require('./account-chat');
 const { createGuide, guideRequest, guideCommand, readStep } = require('./guide');
-const { developmentRequest, startDevelopment } = require('./development');
+const { developmentRequest, startDevelopment, labsProject } = require('./development');
 const { app, dialog, BrowserWindow, ipcMain, nativeTheme, screen, globalShortcut, shell, desktopCapturer, powerMonitor } = require('electron');
 const { buildSnippetRequest, sourceForDisplay } = require('./snippet');
 const { spawn, execFile, exec } = require('child_process');
@@ -1020,6 +1020,12 @@ function callClaudeTool(name, args) {
 async function handleDevelopment(task) {
   const cfg = loadConfig();
   const de = lang(cfg) === 'de';
+  if (cfg.linkLabs === true) {
+    const project = await labsProject(app.getPath('appData'));
+    if (!project) return speak(de ? 'Öffne zuerst ein Projekt in Zentex Labs.' : 'Open a project in Zentex Labs first.', { error: true });
+    cfg.devFolder = project.folder;
+    cfg.devProvider = project.provider || cfg.devProvider;
+  }
   const name = cfg.devProvider === 'codex' ? 'Codex' : 'Claude Code';
   const messages = de ? {
     setup: 'Wähle in den Einstellungen einen Projektordner und nenne einen Auftrag.',
@@ -1434,7 +1440,7 @@ const VOICE_PRESETS = [
   { id: '5f4c229ad7c54c55a6fd8f1243cfb0ce', name: 'verity (hell, verspielt)' },
 ];
 // Only these keys can be written from the settings window.
-const SETTING_KEYS = ['freeUrl', 'freeKey', 'freeModel', 'devProvider', 'devFolder', 'language', 'name', 'notes', 'groqKey', 'geminiKey', 'brain', 'apiKey', 'fishKey', 'fishVoice', 'fishModel',
+const SETTING_KEYS = ['linkLabs', 'freeUrl', 'freeKey', 'freeModel', 'devProvider', 'devFolder', 'language', 'name', 'notes', 'groqKey', 'geminiKey', 'brain', 'apiKey', 'fishKey', 'fishVoice', 'fishModel',
   'wakeWord', 'proactive', 'walk', 'autostart', 'deathRoasts', 'computerControl', 'outfit', 'ollamaModel'];
 // ---------- main window (home: chat with Zentex, connections, activity) ----------
 function openApp() {
@@ -1492,6 +1498,10 @@ function openSettings(welcome = false) {
   });
   settingsWin.loadFile('settings.html', welcome ? { query: { welcome: '1' } } : {});
 }
+ipcMain.handle('settings:labs', event => {
+  if (!settingsWin || settingsWin.isDestroyed() || event.sender !== settingsWin.webContents) return null;
+  return labsProject(app.getPath('appData'));
+});
 ipcMain.handle('settings:folder', async event => {
   if (!settingsWin || event.sender !== settingsWin.webContents) return null;
   const choice = await dialog.showOpenDialog(settingsWin, { properties: ['openDirectory'] });

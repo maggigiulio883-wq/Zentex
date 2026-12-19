@@ -5,13 +5,18 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-async function smoke() {
+async function smoke(linkLabs) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'Zentex development '));
   let app;
   try {
     const project = path.join(root, 'My project');
     const script = path.join(root, 'node_modules/@openai/codex/bin/codex.js');
     fs.mkdirSync(project);
+    if (linkLabs) {
+      const labs = path.join(root, 'Zentex Labs');
+      fs.mkdirSync(labs);
+      fs.writeFileSync(path.join(labs, 'preferences.json'), JSON.stringify({ active: 'codex', recent: [project] }));
+    }
     fs.mkdirSync(path.dirname(script), { recursive: true });
     fs.copyFileSync(process.execPath, path.join(root, 'node.exe'));
     fs.writeFileSync(script, `
@@ -24,7 +29,7 @@ async function smoke() {
       });
     `);
     fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({
-      name: 'Test', language: 'de', devProvider: 'codex', devFolder: project,
+      name: 'Test', language: 'de', linkLabs, devProvider: linkLabs ? 'claude' : 'codex', devFolder: linkLabs ? root : project,
       wakeWord: false, proactive: false, deathRoasts: false, walk: false,
     }));
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'path'));
@@ -34,6 +39,7 @@ async function smoke() {
         BUDDY_TEST: '1', BUDDY_CLAUDE_PORT: '0' },
     });
     await app.firstWindow();
+    if (linkLabs) await app.evaluate(({ app }, folder) => app.setPath('appData', folder), root);
     const opened = app.waitForEvent('window');
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async options => {
@@ -59,4 +65,4 @@ async function smoke() {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }
 }
-smoke().catch(error => { console.error(error); process.exitCode = 1; });
+smoke(false).then(() => smoke(true)).catch(error => { console.error(error); process.exitCode = 1; });

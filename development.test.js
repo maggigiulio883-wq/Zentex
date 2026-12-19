@@ -81,3 +81,21 @@ test('Windows resolves native executables and npm CLI scripts without cmd or rel
   files.delete('C:\\Node JS\\node.exe');
   assert.throws(() => executable('codex', env), /CLI missing/);
 });
+
+test('Labs follows project changes without exposing secrets or falling back to stale paths', async t => {
+  const { labsProject } = require('./development');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'labs-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const first = fs.mkdirSync(path.join(root, 'GG Code'), { recursive: true });
+  const second = fs.mkdirSync(path.join(root, 'Zentex Labs'), { recursive: true });
+  const write = (profile, recent, active) => fs.writeFileSync(path.join(profile, 'preferences.json'),
+    JSON.stringify({ recent, active, profiles: { custom: { secret: 'private' } } }));
+  write(first, [first], 'codex');
+  assert.deepEqual(await labsProject(root), { folder: fs.realpathSync(first), provider: 'codex' });
+  write(second, [second, first], 'claude');
+  assert.deepEqual(await labsProject(root), { folder: fs.realpathSync(second), provider: 'claude' });
+  write(second, [first], 'gemini');
+  assert.equal((await labsProject(root)).provider, null);
+  write(second, [path.join(root, 'deleted'), first], 'codex');
+  assert.equal(await labsProject(root), null);
+});
