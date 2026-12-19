@@ -56,6 +56,7 @@ const isGameHelp = text => HELP.test(String(text || ''));
 // Gemini still does the seeing and aiming (pickVision), where it was pixel-exact.
 function pickBrain(cfg = {}) {
   // Ollama needs no key; it is used only when picked in the settings (we can't know it is installed).
+  if (['freellmapi', 'codex', 'claude-code'].includes(cfg.brain)) return cfg.brain;
   const has = { gemini: !!cfg.geminiKey, groq: !!cfg.groqKey, claude: !!cfg.apiKey, ollama: cfg.brain === 'ollama' };
   if (has[cfg.brain]) return cfg.brain;
   return ['groq', 'gemini', 'claude'].find(b => has[b]) || null;

@@ -110,10 +110,19 @@
         <option value="" data-i18n="brainAuto"></option>
         <option value="gemini">Gemini</option>
         <option value="groq">Groq</option>
+        <option value="freellmapi">FreeLLMAPI</option>
+        <option value="codex">ChatGPT · Codex CLI</option>
+        <option value="claude-code">Claude Code CLI</option>
         <option value="ollama" data-i18n="brainOllama"></option>
         <option value="claude">Claude</option>
       </select>
     </div>
+    <div id="freeFields">
+      <div class="row"><label for="freeUrl">API Base URL</label><input id="freeUrl" type="url" placeholder="https://…/v1"></div>
+      <div class="row"><label for="freeModel">Model ID</label><input id="freeModel"></div>
+      <div class="row"><label for="freeKey">API Key</label><input id="freeKey" type="password"></div>
+    </div>
+    <div id="accountHint" class="hint"></div>
     <div class="row" id="ollamaRow"><label for="ollamaModel" data-i18n="ollamaModel"></label><input type="text" id="ollamaModel" spellcheck="false" placeholder="qwen3:8b"></div>
     <div class="hint" id="ollamaHint" data-i18n="ollamaHint"></div>
     <div class="row"><label for="geminiKey" data-i18n="geminiKey"></label><div class="key"><input type="password" id="geminiKey" autocomplete="off" spellcheck="false"><button type="button" data-show="geminiKey" data-i18n="show"></button></div></div>
@@ -267,6 +276,7 @@ async function load() {
   $('devProvider').value = config.devProvider === 'codex' ? 'codex' : 'claude';
   $('devFolder').textContent = config.devFolder || '';
   showDeveloper();
+  for (const id of ['freeUrl','freeModel','freeKey']) $(id).value = config[id] || '';
   $('brain').value = config.brain || '';
   $('ollamaModel').value = config.ollamaModel || '';
   showOllama();
@@ -291,6 +301,7 @@ async function save() {
     language: $('language').value,
     name: $('name').value.trim(), notes: $('notes').value.trim(),
     groqKey: $('groqKey').value.trim(), geminiKey: $('geminiKey').value.trim(), brain: $('brain').value,
+    freeUrl: $('freeUrl').value.trim(), freeModel: $('freeModel').value.trim(), freeKey: $('freeKey').value.trim(),
     ollamaModel: $('ollamaModel').value.trim(),
     apiKey: $('apiKey').value.trim(), fishKey: $('fishKey').value.trim(),
     fishVoice: voice, outfit: { hat: $('hat').value, glasses: $('glasses').value, body: $('body').value },
@@ -303,7 +314,12 @@ async function save() {
 document.addEventListener('input', markDirty);
 document.addEventListener('change', markDirty);
 $('language').addEventListener('change', () => { applyLanguage($('language').value); markDirty(); });
-function showOllama() { const on = $('brain').value === 'ollama'; $('ollamaRow').hidden = !on; $('ollamaHint').hidden = !on; }
+function showOllama() {
+  const provider = $('brain').value;
+  $('freeFields').hidden = provider !== 'freellmapi';
+  $('accountHint').hidden = !['codex', 'claude-code'].includes(provider);
+  $('accountHint').textContent = provider === 'codex' ? 'Terminal → codex login → ChatGPT' : 'Terminal → claude → /login';
+ const on = $('brain').value === 'ollama'; $('ollamaRow').hidden = !on; $('ollamaHint').hidden = !on; }
 $('brain').addEventListener('change', showOllama);
 $('fishVoice').addEventListener('change', () => { $('customRow').hidden = $('fishVoice').value !== 'custom'; });
 document.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {

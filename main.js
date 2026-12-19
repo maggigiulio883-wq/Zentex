@@ -1167,6 +1167,10 @@ async function thinkChatOnce(provider, text, cfg, opts = {}) {
 async function think(text, opts = {}) {
   const cfg = loadConfig();
   const brain = pickBrain(cfg);
+  if (['freellmapi', 'codex', 'claude-code'].includes(brain)) {
+    const messages = [{ role: 'system', content: systemPrompt(cfg) }, ...history, { role: 'user', content: text }];
+    return remember(text, await require('./account-chat').accountChat(brain, cfg, messages));
+  }
   if (brain === 'gemini' || brain === 'groq' || brain === 'ollama') return thinkChat(brain, text, cfg, opts);
   const apiKey = cfg.apiKey || process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return t('noBrain');
@@ -1399,7 +1403,7 @@ const VOICE_PRESETS = [
   { id: '5f4c229ad7c54c55a6fd8f1243cfb0ce', name: 'verity (hell, verspielt)' },
 ];
 // Only these keys can be written from the settings window.
-const SETTING_KEYS = ['devProvider', 'devFolder', 'language', 'name', 'notes', 'groqKey', 'geminiKey', 'brain', 'apiKey', 'fishKey', 'fishVoice', 'fishModel',
+const SETTING_KEYS = ['freeUrl', 'freeKey', 'freeModel', 'devProvider', 'devFolder', 'language', 'name', 'notes', 'groqKey', 'geminiKey', 'brain', 'apiKey', 'fishKey', 'fishVoice', 'fishModel',
   'wakeWord', 'proactive', 'walk', 'autostart', 'deathRoasts', 'computerControl', 'outfit', 'ollamaModel'];
 // ---------- main window (home: chat with Zentex, connections, activity) ----------
 function openApp() {
