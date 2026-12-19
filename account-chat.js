@@ -4,6 +4,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { executable } = require('./development');
 
+const chatPrefix = path.join(os.tmpdir(), 'zentex-chat-');
+
+// Stop hooks may arrive after the CLI exits and its temporary directory is gone.
+function isChatDirectory(cwd) {
+  if (typeof cwd !== 'string' || !cwd) return false;
+  const dir = path.resolve(cwd);
+  return dir.toLowerCase().startsWith(chatPrefix.toLowerCase()) &&
+    /^[a-z0-9]{6}$/i.test(dir.slice(chatPrefix.length));
+}
+
 async function accountChat(provider, cfg, messages) {
   if (provider === 'freellmapi') {
     const url = new URL(cfg.freeUrl);
@@ -27,7 +37,7 @@ async function accountChat(provider, cfg, messages) {
   const args = codex
     ? ['exec', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'read-only', '--disable', 'shell_tool', '--json', '-']
     : ['-p', '--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--no-session-persistence'];
-  const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'zentex-chat-'));
+  const cwd = await fs.mkdtemp(chatPrefix);
   const env = { ...process.env };
   for (const key of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'ANTHROPIC_AUTH_TOKEN']) delete env[key];
   try {
@@ -43,4 +53,4 @@ async function accountChat(provider, cfg, messages) {
     return reply;
   } finally { await fs.rm(cwd, { force: true, recursive: true }); }
 }
-module.exports = { accountChat };
+module.exports = { accountChat, isChatDirectory };

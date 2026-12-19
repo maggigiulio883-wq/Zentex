@@ -1,5 +1,6 @@
 // Desktop wrapper: a transparent always-on-top window with the mascot, plus its "brain":
 // "Hey Zentex" / F8 / click -> recording -> Whisper -> Groq or Claude (with desktop tools) -> spoken reply.
+const { accountChat, isChatDirectory } = require('./account-chat');
 const { createGuide, guideRequest, guideCommand, readStep } = require('./guide');
 const { developmentRequest, startDevelopment } = require('./development');
 const { app, dialog, BrowserWindow, ipcMain, nativeTheme, screen, globalShortcut, shell, desktopCapturer, powerMonitor } = require('electron');
@@ -996,7 +997,9 @@ async function announce(prompt, plain) {
   await whenFree();
   busy = true; send('state:thinking');
   let line = '';
-  try { if (pickBrain(loadConfig())) line = await think(prompt, { tools: false }); } catch { }
+  // A Claude completion must never start another Claude CLI turn.
+  const brain = pickBrain(loadConfig());
+  try { if (brain && brain !== 'claude-code') line = await think(prompt, { tools: false }); } catch { }
   speak(line || plain);
 }
 // Asks out loud and resolves with the spoken answer (afterSpeech does the listening).
@@ -1058,6 +1061,8 @@ async function handleDevelopment(task) {
 
 // Hooks from Claude Code sessions the user runs: "done" (Stop) and "needs your permission" (Notification).
 function onClaudeHook(h) {
+  if (isChatDirectory(h.cwd)) return;
+  if (!h.cwd && pickBrain(loadConfig()) === 'claude-code') return;
   if (developmentJobs.has(folderKey(h.cwd))) return; // Zentex's own runs report when they end (handleDevelopment)
   const where = path.basename(String(h.cwd || '')) || 'Claude Code';
   if (h.hook_event_name === 'Stop') {
@@ -1169,7 +1174,7 @@ async function think(text, opts = {}) {
   const brain = pickBrain(cfg);
   if (['freellmapi', 'codex', 'claude-code'].includes(brain)) {
     const messages = [{ role: 'system', content: systemPrompt(cfg) }, ...history, { role: 'user', content: text }];
-    return remember(text, await require('./account-chat').accountChat(brain, cfg, messages));
+    return remember(text, await accountChat(brain, cfg, messages));
   }
   if (brain === 'gemini' || brain === 'groq' || brain === 'ollama') return thinkChat(brain, text, cfg, opts);
   const apiKey = cfg.apiKey || process.env.ANTHROPIC_API_KEY;
