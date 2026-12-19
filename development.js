@@ -78,7 +78,7 @@ async function startDevelopment(cfg, task, confirm, run = runDeveloper) {
   if (!['claude', 'codex'].includes(provider) || !task || !cfg.devFolder || !path.isAbsolute(cfg.devFolder)) return { status: 'setup' };
   let cwd;
   try {
-    cwd = fs.realpathSync(cfg.devFolder);
+    cwd = fs.realpathSync.native(cfg.devFolder);
     if (!fs.statSync(cwd).isDirectory()) return { status: 'setup' };
   } catch { return { status: 'setup' }; }
   const job = { provider, cwd, task, de: cfg.language === 'de' };

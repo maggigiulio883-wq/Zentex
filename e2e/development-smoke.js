@@ -54,7 +54,7 @@ async function smoke(linkLabs) {
     await page.locator('#log').getByText(/Fixture result/).waitFor({ timeout: 20000 });
     const preview = await app.evaluate(() => global.preview);
     assert.match(preview.message, /Codex/);
-    assert.equal(preview.detail, fs.realpathSync(project) + '\n\ndie Tests starten');
+    assert.equal(preview.detail, fs.realpathSync.native(project) + '\n\ndie Tests starten');
     assert.equal(preview.cancelId, 0);
     const receipt = JSON.parse(fs.readFileSync(path.join(project, 'receipt.json')));
     assert.deepEqual(receipt.args, ['exec', '--json', '-']);

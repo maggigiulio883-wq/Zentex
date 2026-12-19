@@ -42,7 +42,7 @@ for (const provider of ['claude', 'codex']) {
     let preview;
     const job = await startDevelopment({ devProvider: provider, devFolder: dir }, task,
       j => { preview = j; return true; }, j => {
-        assert.equal(preview.cwd, fs.realpathSync(dir));
+        assert.equal(preview.cwd, fs.realpathSync.native(dir));
         assert.equal(preview.task, task);
         return runDeveloper(j, name => {
           assert.equal(name, provider);
@@ -86,14 +86,16 @@ test('Labs follows project changes without exposing secrets or falling back to s
   const { labsProject } = require('./development');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'labs-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const first = fs.mkdirSync(path.join(root, 'GG Code'), { recursive: true });
-  const second = fs.mkdirSync(path.join(root, 'Zentex Labs'), { recursive: true });
+  const first = path.join(root, 'GG Code');
+  fs.mkdirSync(first);
+  const second = path.join(root, 'Zentex Labs');
+  fs.mkdirSync(second);
   const write = (profile, recent, active) => fs.writeFileSync(path.join(profile, 'preferences.json'),
     JSON.stringify({ recent, active, profiles: { custom: { secret: 'private' } } }));
   write(first, [first], 'codex');
-  assert.deepEqual(await labsProject(root), { folder: fs.realpathSync(first), provider: 'codex' });
+  assert.deepEqual(await labsProject(root), { folder: fs.realpathSync.native(first), provider: 'codex' });
   write(second, [second, first], 'claude');
-  assert.deepEqual(await labsProject(root), { folder: fs.realpathSync(second), provider: 'claude' });
+  assert.deepEqual(await labsProject(root), { folder: fs.realpathSync.native(second), provider: 'claude' });
   write(second, [first], 'gemini');
   assert.equal((await labsProject(root)).provider, null);
   write(second, [path.join(root, 'deleted'), first], 'codex');
