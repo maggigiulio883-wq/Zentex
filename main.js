@@ -224,7 +224,7 @@ ipcMain.on('recorded', async (_e, bytes) => {
   const cb = onHeard; onHeard = null;
   if (!bytes || !bytes.length) return cb('');
   try { cb(await transcribe(bytes, loadConfig())); }
-  catch (e) { busy = false; speak(errorLine(e)); }
+  catch (e) { busy = false; const err = errorLine(e); speak(err.spoken, { error: !!err.code }); }
 });
 
 // ---------- wake word: the window sends short speech snippets, Whisper checks them for "Zentex" ----------
@@ -248,7 +248,7 @@ async function answer(text, opts = {}) {
     const task = developmentRequest(text);
     if (task !== null) return await handleDevelopment(task);
     reply = await think(text);
-  } catch (e) { reply = errorLine(e); error = true; }
+  } catch (e) { reply = errorLine(e).spoken; error = true; }
   speak(reply, { error });
 }
 
@@ -1210,18 +1210,44 @@ async function think(text, opts = {}) {
 }
 
 function errorLine(e) {
-  const who = e.provider || 'Groq', status = e.apiStatus || e.groqStatus;
-  if (status === 401 || status === 403 || (status === 400 && /api key|API_KEY_INVALID/i.test(e.message))) return t('keyInvalid', who);
-  if (status === 429) return /per day|RPD|TPD|PerDay/i.test(e.message) ? t('limitDay', who) : t('limitMinute');
-  if (status >= 500) return t('overloaded', who);
-  if (status) return t('apiError', who, status);
-  if (e instanceof TypeError) return t('offline'); // fetch network failure
-  if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) return t('noCredit');
-  if (e instanceof Anthropic.AuthenticationError) return t('claudeKey');
-  if (e instanceof Anthropic.RateLimitError) return t('tooMany');
-  if (e instanceof Anthropic.APIConnectionError) return t('offline');
-  if (e instanceof Anthropic.APIError) return t('thinkError', e.status);
-  return t('broken');
+  // ---- normalise the error -------------------------------------------------
+  const who = e.provider || 'Groq';
+  const status = e.apiStatus || e.groqStatus || e.status;
+  const msg = e.message || '';
+
+  // ---- 401 / 403 / invalid‑key -------------------------------------------------
+  if (status === 401 || status === 403 || /api key|API_KEY_INVALID/i.test(msg)) {
+    return { spoken: t('keyInvalid', who), code: status };
+  }
+
+  // ---- 429 (rate‑limit) ------------------------------------------------------
+  if (status === 429) {
+    const isPerDay = /per day|RPD|TPD|PerDay/i.test(msg);
+    return { spoken: isPerDay ? t('limitDay', who) : t('limitMinute'), code: status };
+  }
+
+  // ---- 5xx (server error) ----------------------------------------------------
+  if (status && status >= 500) {
+    return { spoken: t('overloaded', who), code: status };
+  }
+
+  // ---- any other numeric status -----------------------------------------------
+  if (status) {
+    return { spoken: t('apiError', who, status), code: status };
+  }
+
+  // ---- Anthropic‑specific errors -----------------------------------------------
+  if (e instanceof TypeError) return { spoken: t('offline'), code: 0 };
+  if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(msg))
+    return { spoken: t('noCredit'), code: 0 };
+  if (e instanceof Anthropic.AuthenticationError) return { spoken: t('claudeKey'), code: 0 };
+  if (e instanceof Anthropic.RateLimitError) return { spoken: t('tooMany'), code: 0 };
+  if (e instanceof Anthropic.APIConnectionError) return { spoken: t('offline'), code: 0 };
+  if (e instanceof Anthropic.APIError) return { spoken: t('thinkError', String(status)), code: status || 0 };
+
+  // ---- fallback – should never happen -----------------------------------------
+  console.warn('Uncaught errorLine', e);
+  return { spoken: t('broken'), code: 0 };
 }
 
 // Test hook: lets the end-to-end tests call a tool directly (only when BUDDY_TEST is set).
@@ -1323,7 +1349,7 @@ ipcMain.on('menu', async event => {
     listen,
     look: () => {
       if (guide.state() !== 'idle') { openApp(); return; }
-      if (!busy) { busy = true; send('state:thinking'); think(m.lookAsk).then(speak, e => speak(errorLine(e))); }
+      if (!busy) { busy = true; send('state:thinking'); think(m.lookAsk).then(speak, e => { const err = errorLine(e); speak(err.spoken, { error: !!err.code }); }); }
     },
     pointer: () => {
       const area = screen.getPrimaryDisplay().workArea;
